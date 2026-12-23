@@ -45,10 +45,15 @@ export function loadGames(ids?: string[]) {
   const rows = ids ? ids.map((i) => db.prepare('SELECT * FROM games WHERE id=?').get(i)) : db.prepare('SELECT * FROM games WHERE stype IN (2,3,5) ORDER BY start').all();
   for (const r of rows as any[]) if (r && r.stype !== 1) { const g = toGame(r), cur = games.get(g.id); if (cur) Object.assign(cur, g); else games.set(g.id, g); }
 }
+/** The first season with the heave rule, 2025-26. */
+export const HEAVE = 2026;
 const addPg = (r: any) => {
   const g = games.get(r.game);
   if (!g) return;
   const x: PG = { g, p: r.player, team: r.team, opp: r.opp, home: !!r.home, s: JSON.parse(r.s) };
+  // Since 2025-26 a missed heave at the end of a quarter is not the player's shot. Play-by-play still lists it, so it is taken out of the zones to match the box score.
+  const z = (x.s as any).z as number[] | undefined, over = z && g.season >= HEAVE ? Math.min(z.reduce((a, v, i) => a + (i % 2 ? v : 0), 0) - (x.s.fga ?? 0), z[11] - z[10]) : 0;
+  if (z && over > 0) { z[11] -= over; const t = (x.s as any).t as number[] | undefined; if (t) t[17] -= Math.min(over, t[17] - t[16]); }
   (byPlayer.get(r.player) ?? byPlayer.set(r.player, []).get(r.player)!).push(x);
   (byGame.get(r.game) ?? byGame.set(r.game, []).get(r.game)!).push(x);
 };

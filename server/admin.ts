@@ -1,7 +1,7 @@
 /** The admin area: who uses the site, what they open, the help inbox, and the controls. Counting starts with the version that added it. */
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { randomBytes } from 'node:crypto';
-import { busy, cookies, device, dropUser, hashPw, https, linkOf, miss, setSite, site, userOf, visitor, type User } from './auth.ts';
+import { busy, cookies, dayOf, device, dropUser, hashPw, https, linkOf, miss, setSite, site, userOf, visitor, type User } from './auth.ts';
 import { db, tx } from './db.ts';
 import { health } from './http.ts';
 import { jobs, runNow } from './jobs.ts';
@@ -15,7 +15,6 @@ CREATE TABLE IF NOT EXISTS adminlog(id INTEGER PRIMARY KEY, ts INT, who TEXT, wh
 `);
 const DAY = 864e5;
 /** The day by the server's own clock, which on a home computer is the owner's day. */
-export const dayOf = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- counting ---------- */
 /* Counts are kept in memory and written every few seconds, so a busy page never waits for the disk. Only totals are kept, never who opened what. */
@@ -36,7 +35,7 @@ const here = new Set<{ user: number | null; vis: string }>();
 export function enter(r: Request) { const x = { user: ((r as any).user as User | undefined)?.id ?? null, vis: cookies(r).cl_v ?? '' }; here.add(x); return () => { here.delete(x); }; }
 
 /* ---------- open to everyone ---------- */
-const PAGES = new Set(['home', 'games', 'props', 'sheet', 'combos', 'trends', 'first', 'odds', 'leaders', 'compare', 'explore', 'teams', 'power', 'defense', 'refs', 'injuries', 'tester', 'alts', 'roles', 'boost', 'calc', 'model', 'bets', 'player', 'team', 'game', 'settings', 'status', 'signup', 'login', 'help']);
+const PAGES = new Set(['home', 'games', 'props', 'sheet', 'combos', 'trends', 'first', 'odds', 'leaders', 'compare', 'explore', 'teams', 'power', 'defense', 'refs', 'injuries', 'tester', 'alts', 'roles', 'boost', 'calc', 'model', 'bets', 'player', 'team', 'game', 'settings', 'status', 'signup', 'login', 'help', 'admin']);
 const KINDS = new Set(['bug', 'idea', 'help', 'other']), STATES = new Set(['new', 'progress', 'done']);
 const json = (limit = '20kb') => express.json({ limit }), no = (w: Response, code: number, error: string, field?: string) => { w.status(code).json({ error, field }); };
 const text = (x: unknown, max: number) => String(x ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
@@ -87,7 +86,7 @@ admin.get('/summary', (_r, w) => {
   w.json({
     now: { members: new Set([...here].filter((x) => x.user).map((x) => x.user)).size, visitors: new Set([...here].filter((x) => !x.user).map((x) => x.vis)).size },
     accounts: one('SELECT count(*) n FROM users'), week: one('SELECT count(*) n FROM users WHERE created>?', now - 7 * DAY), signedIn: one('SELECT count(DISTINCT user) n FROM sessions WHERE exp>?', now), active7: one('SELECT count(*) n FROM users WHERE seen>?', now - 7 * DAY),
-    visitors: { total: seen.length, used: seen.filter((x) => (['player', 'team', 'game'] as const).some((q) => (x[q]?.length ?? 0) >= site.free)).length },
+    visitors: { total: seen.length, used: seen.filter((x) => x.day === today && (['player', 'team', 'game'] as const).some((q) => (x[q]?.length ?? 0) >= site.free)).length },
     today: { req: k(today, 'req'), view: k(today, 'view'), err: k(today, 'err'), vis: one('SELECT count(*) n FROM usevis WHERE day=?', today) },
     total: { req: one("SELECT sum(n) n FROM uses WHERE k='req'"), view: one("SELECT sum(n) n FROM uses WHERE k='view'"), since: (db.prepare('SELECT min(day) d FROM uses').get() as { d: string | null }).d },
     help: { new: one("SELECT count(*) n FROM help WHERE status='new'"), progress: one("SELECT count(*) n FROM help WHERE status='progress'"), total: one('SELECT count(*) n FROM help') },

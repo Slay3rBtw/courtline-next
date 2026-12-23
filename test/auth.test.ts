@@ -21,6 +21,14 @@ test('a visitor gets three of each, and a page already opened stays open', async
   for (const t of ['LAL', 'BOS', 'MIA']) assert.equal((await b(`/team/NBA/${t}`)).s, 200); assert.equal((await b('/team/nba/LAL')).s, 200); assert.equal((await b('/team/NBA/DEN')).s, 401);
   assert.deepEqual((await b('/me')).d.left, { player: 0, team: 0, game: 3 });
 });
+test('free views start again the next day, and never carry over', async () => {
+  const b = browser(), { db } = await import('../server/db.ts');
+  for (const i of [1, 2, 3]) await b(`/player/NBA%3A7${i}`); assert.equal((await b('/player/NBA%3A74')).s, 401);
+  const x = (db.prepare("SELECT id,j FROM visitors WHERE j LIKE '%NBA:71%'").get() as any), put = (day?: string) => db.prepare('UPDATE visitors SET j=? WHERE id=?').run(JSON.stringify({ ...JSON.parse(x.j), day }), x.id);
+  put('2020-01-01'); const m = (await b('/me')).d; assert.deepEqual(m.left, { player: 3, team: 3, game: 3 }); assert.ok(m.resets > 0 && m.resets <= 25 * 3600e3);
+  assert.equal((await b('/player/NBA%3A74')).s, 200); assert.equal((await b('/me')).d.left.player, 2); assert.equal((await b('/player/NBA%3A71')).s, 200); assert.equal((await b('/me')).d.left.player, 1);
+  put(undefined); assert.equal((await b('/me')).d.left.player, 3);
+});
 test('everything else needs an account, except the open pages', async () => { const b = browser(); for (const p of ['/leaders/NBA/2027', '/tester/NBA', '/alts/NBA/pts', '/movers/NBA', '/unknown', '/teams/NBA/2027']) assert.equal((await b(p)).s, 401, p); for (const p of ['/boot', '/slate/NBA', '/home', '/board/NBA', '/upcoming/NBA', '/status']) assert.equal((await b(p)).s, 200, p); });
 test('signing up opens everything, logging out closes it, logging in opens it again', async () => {
   const b = browser(), who = { name: 'Ann', email: 'ann@example.com', password: 'longenough' };

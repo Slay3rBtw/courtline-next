@@ -20,11 +20,11 @@ Open http://localhost:3000. The first start downloads three seasons of games. A 
 
 ## Accounts
 
-Visitors can look at the homepage, the schedule, injuries, the first three props, and up to three players, three teams and three games. Opening more shows a sign-up popup. An account is free and unlocks everything.
+Visitors can look at the homepage, the schedule, injuries, the first three props, and up to three players, three teams and three games a day. Opening more shows a sign-up popup. An account is free and unlocks everything.
 
 - Accounts, tracked bets, pinned players and saved views live in this site's own database. Passwords are stored as salted hashes, never as text.
 - There is no email service, so addresses are not verified and there are no reset emails. If someone forgets their password, an admin can reset it, or run `npm run password -- their@email.com` in this folder. It prints a new one.
-- Visitors start with 3 free views of each kind. An admin can change that. A visitor who clears their cookies starts again, as on any site without a login.
+- Visitors get 3 free views of each kind a day, starting again at midnight where the server runs. An admin can change the number. A visitor who clears their cookies starts again, as on any site without a login.
 
 ## Admin
 

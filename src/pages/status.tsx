@@ -1,8 +1,6 @@
-import { inSeason } from '../festive.tsx';
 import { useEffect, useState } from 'react';
-import { AccountCard } from '../account.tsx';
-import { ago, bets, PREVIEW, boot, get, num, onVersion, pct, seasonName, settings } from '../lib.ts';
-import { Fail, Load, Seg } from '../ui.tsx';
+import { ago, get, onVersion, pct, seasonName } from '../lib.ts';
+import { Fail, Load } from '../ui.tsx';
 
 const SRC: [string, string, string][] = [['ESPN', 'ESPN', 'Schedules, live scores, NBA box scores and play-by-play, rosters, depth charts, injuries, game lines'], ['nflverse', 'nflverse', 'Official NFL weekly stats, play-by-play and snap counts'], ['DraftKings (via ESPN)', 'DraftKings, through ESPN', 'Player prop lines: opening, current and closing'], ['Unibet (Kambi)', 'Unibet', 'Player prop lines with prices on both sides'], ['Bovada', 'Bovada', 'Player prop lines and alternate lines'], ['Open-Meteo', 'Open-Meteo', 'Kickoff weather for outdoor NFL games']];
 export function Status() {
@@ -14,19 +12,3 @@ export function Status() {
         <section className="card tw"><div className="t"><h2>Automatic checks</h2></div><table style={{ marginTop: 6 }}><thead><tr><th>Job</th><th>Last run</th><th>Next</th></tr></thead><tbody>{Object.entries<any>(d.jobs).map(([k, j]) => <tr key={k}><td><b>{k}</b>{j.error && <div className="xs bad">{j.error}</div>}</td><td>{ago(j.last)}</td><td>{j.running ? 'running' : j.next < d.now ? 'due' : j.next - d.now > 72e5 ? `in ${Math.round((j.next - d.now) / 36e5)} h` : `in ${Math.max(1, Math.round((j.next - d.now) / 60e3))} min`}</td></tr>)}</tbody></table></section></div>
       <section className="card pad"><h2 style={{ marginBottom: 10 }}>Rules this site follows</h2><ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 7, maxWidth: '85ch' }} className="mut"><li>A missing number shows as a dash. Nothing is estimated to fill a gap.</li><li>Quarter splits are rebuilt from play-by-play and must add up to the official box score. A split that does not match is hidden for that game. This affects some players in {d.coverage.filter((c: any) => c.league === 'NBA').reduce((a: number, c: any) => a + (c.mis > 0 ? 1 : 0), 0) ? `${pct(d.coverage.filter((c: any) => c.league === 'NBA').reduce((a: number, c: any) => a + Math.min(c.mis ?? 0, c.games), 0) / d.coverage.filter((c: any) => c.league === 'NBA').reduce((a: number, c: any) => a + c.games, 0))} or fewer NBA games` : 'a few games'}.</li><li>Projections carry a label and are never mixed into stats, hit rates or lines.</li><li>When a book's player name cannot be matched to one roster player, the price is left out. Right now: {[...d.unmatched.NBA, ...d.unmatched.NFL].slice(0, 12).join(', ') || 'none'}.</li></ul></section></div></>;
 }
-const R = ({ n, h, children }: any) => <div className="row sp wrap" style={{ padding: '15px 0', borderTop: '1px solid var(--ln2)', gap: 14 }}><div><b>{n}</b><br /><span className="sm dim">{h}</span></div>{children}</div>;
-export function SettingsPage() {
-  const s = settings.use(), up = (p: Partial<typeof s>) => settings.set((x) => ({ ...x, ...p }));
-  return <><div className="ph"><h1>Settings</h1></div>{!PREVIEW && <AccountCard />}<section className="card pad" style={{ maxWidth: 720 }}>
-    <div className="row sp wrap" style={{ paddingBottom: 15 }}><div><b>Theme</b><br /><span className="sm dim">Dark is navy, Black is pure black, Auto follows your device</span></div><Seg label="Theme" v={s.theme} on={(theme) => up({ theme })} o={[['dark', 'Dark'], ['black', 'Black'], ['light', 'Light'], ['auto', 'Auto']]} /></div>
-    <R n="Colors" h="Blue and orange are easier to tell apart if red and green look alike"><Seg label="Colors" v={s.cb ? 'b' : 'g'} on={(v) => up({ cb: v === 'b' })} o={[['g', 'Green and red'], ['b', 'Blue and orange']]} /></R>
-    <R n="Odds" h="How prices are written"><Seg label="Odds" v={s.odds} on={(odds) => up({ odds })} o={[['us', 'American'], ['dec', 'Decimal']]} /></R>
-    <R n="Wagers" h="How the slip asks for your stake"><Seg label="Wagers" v={s.wager} on={(wager) => up({ wager })} o={[['money', `Amount in ${s.cur}`], ['unit', 'Units']]} /></R>
-    <R n="Currency" h="Used for wagers and profit"><select aria-label="Currency" value={s.cur} onChange={(e) => up({ cur: e.target.value })}>{['₹', '$', '€', '£', 'C$', 'A$'].map((c) => <option key={c}>{c}</option>)}</select></R>
-    {s.wager === 'unit' && <R n="Unit size" h="What one unit is worth"><span className="row"><b>{s.cur}</b><input className="in" aria-label="Unit size" inputMode="decimal" style={{ width: 96 }} defaultValue={s.unit} onBlur={(e) => { const n = Number(e.target.value); if (n > 0) up({ unit: n }); else e.target.value = String(s.unit); }} /></span></R>}
-    <R n="Games on the chart" h="What a player page opens with"><Seg label="Games" v={s.win} on={(win) => up({ win })} o={[[5, '5'], [10, '10'], [15, '15'], [20, '20'], [30, '30']]} /></R>
-    <R n="Closing lines on the chart" h="A mark on each bar for the line that night"><Seg label="Closing lines" v={s.closes ? 'on' : 'off'} on={(v) => up({ closes: v === 'on' })} o={[['on', 'Show'], ['off', 'Hide']]} /></R>
-    {inSeason() && <R n="Christmas touch" h="Lights, a hat on the logo and a little snow, until 6 January"><Seg label="Christmas touch" v={s.xmas === false ? 'off' : 'on'} on={(v) => up({ xmas: v === 'on' })} o={[['on', 'On'], ['off', 'Off']]} /></R>}
-    <R n="Your data" h={`${bets.get().length} tracked bets, saved to your account. Times use your device's time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`}><span /></R></section></>;
-}
-void num; void boot;

@@ -3,7 +3,7 @@ import { FOE, WINS } from '../shared/foe.ts';
 import { ev, noVig, toDecimal } from '../shared/odds.ts';
 import { db } from './db.ts';
 import { blend, MODELED, trained, winProb } from './model.ts';
-import { byGame, byPlayer, cached, closing, games, leagueGames, lines, played, players, posGroup, season, teamOf, teams, type Game, type Line, type PG } from './store.ts';
+import { byGame, byPlayer, cached, closing, games, HEAVE, leagueGames, lines, played, players, posGroup, season, teamOf, teams, type Game, type Line, type PG } from './store.ts';
 
 const r1 = (x: number) => Math.round(x * 10) / 10, r3 = (x: number) => Math.round(x * 1000) / 1000;
 const DAY = 864e5;
@@ -100,6 +100,22 @@ export const zoneTable = (l: League, s: number) => cached(`zt:${l}:${s}`, () => 
     else { rank(m, 'pz', 3, (a, i) => a[i * 3 + 2] / Math.max(1, a[i * 3]), asc); rank(m, 'rg', 2, (a, i) => a[i * 2 + 1] / Math.max(1, a[i * 2]), asc); }
   }
   return { off, def, lg };
+});
+
+/** What each NBA defense gives up in every zone a game, to everyone or to one position, each number ranked with 1 allowing the least. The seventh zone is everything inside the arc but the rim. */
+interface Allowed { n: number; an: number; z: number[]; az: number[]; rk: Record<'pts' | 'fga' | 'fgp' | 'share' | 'ast' | 'ashare', number[]> }
+export const zonesAllowed = (s: number, pos: string) => cached(`za:${s}:${pos}`, () => {
+  const by = new Map<string, Allowed>(), lg = { n: 0, an: 0, z: new Array(14).fill(0) as number[], az: new Array(7).fill(0) as number[] }, get = (t: string) => by.get(t) ?? by.set(t, { n: 0, an: 0, z: new Array(14).fill(0), az: new Array(7).fill(0), rk: {} as any }).get(t)!;
+  if (pos === 'ALL') for (const [t, o] of zoneTable('NBA', s).def) { const a = get(t); a.n = o.n; a.an = o.an ?? 0; o.z.forEach((v: number, i: number) => (a.z[i] = v)); o.az?.forEach((v: number, i: number) => (a.az[i] = v)); }
+  else for (const x of teamGames('NBA', s)) { const a = get(x.opp); a.n++; if (x.az) a.an++; for (const p of byGame.get(x.g.id) ?? []) { if (p.team !== x.team || p.s.dnp || posGroup(players.get(p.p)) !== pos) continue; p.s.z?.forEach((v: number, i: number) => (a.z[i] += v)); if (x.az) p.s.az?.forEach((v: number, i: number) => (a.az[i] += v)); } }
+  const all = [...by.values()];
+  for (const o of all) { o.z[12] = o.z[2] + o.z[4]; o.z[13] = o.z[3] + o.z[5]; o.az[6] = o.az[1] + o.az[2]; lg.n += o.n; lg.an += o.an; o.z.forEach((v, i) => (lg.z[i] += v)); o.az.forEach((v, i) => (lg.az[i] += v)); }
+  const tries = (o: Allowed) => o.z.reduce((q, v, i) => q + (i % 2 && i < 12 ? v : 0), 0), passes = (o: Allowed) => o.az.slice(0, 6).reduce((q, v) => q + v, 0), per = (a: number, b: number) => a / Math.max(1, b);
+  const put = (k: keyof Allowed['rk'], v: (o: Allowed, i: number) => number) => { for (const o of all) o.rk[k] = []; for (let i = 0; i < 7; i++) { const x = all.map((o) => v(o, i)); all.forEach((o, j) => (o.rk[k][i] = 1 + x.filter((y) => y < x[j] - 1e-9).length)); } };
+  put('pts', (o, i) => per(o.z[i * 2], o.n)); put('fga', (o, i) => per(o.z[i * 2 + 1], o.n)); put('fgp', (o, i) => per(o.z[i * 2], o.z[i * 2 + 1])); put('share', (o, i) => per(o.z[i * 2 + 1], tries(o)));
+  // Assists wait until every team has some games read for passers.
+  if (all.length && all.every((o) => o.an)) { put('ast', (o, i) => per(o.az[i], o.an)); put('ashare', (o, i) => per(o.az[i], passes(o))); }
+  return { by, lg };
 });
 
 /* ---------- defense vs position ---------- */
@@ -378,7 +394,7 @@ export function playerView(id: string) {
     player: { ...cardP(id), league: l, jersey: p.jersey, ht: p.ht, age: p.age, exp: p.exp, roster: p.roster, depth: p.depth, inj: p.inj }, season: s, game: up ? gameCard(up) : null, opp, home: up ? up.home === p.team : null,
     ranks, pctl, peers: ld.length, grades: opp ? Object.fromEntries(MODELED[l].map((m) => [m, grade(l, id, opp, m)]).filter((x) => x[1])) : {}, tonight: up ? { rest: restMap(l).get(`${up.id}|${p.team}`) ?? null, home: up.home === p.team, sp: up.odds?.close?.spread == null ? null : up.home === p.team ? up.odds.close.spread : -up.odds.close.spread } : null,
     mates: mates.map((x) => ({ ...cardP(x.m.id), w: r1(x.w), ...(x.x ? { x: 1 } : {}) })), logs, props, projs, alts, squad: { me: squad(l, p.team), opp: opp ? squad(l, opp) : [] }, hurt: { me: report(l, p.team), opp: opp ? report(l, opp) : [] },
-    zones: l === 'NBA' ? { z: agg('z', 12, cur), t: agg('t', 18, cur), az: agg('az', 6, cur), an: cur.filter((x) => x.s.az).length, n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg } : { pz: agg(p.pos === 'QB' ? 'pz' : 'rz', 36, cur), rg: agg('rg', 14, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg },
+    zones: l === 'NBA' ? { z: agg('z', 12, cur), t: agg('t', 18, cur), az: agg('az', 6, cur), an: cur.filter((x) => x.s.az).length, n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg, vs: opp ? Object.fromEntries(['ALL', ...(DVP_POS.NBA.includes(pos) ? [pos] : [])].map((k) => { const x = zonesAllowed(s, k), o = x.by.get(opp); return [k, o ? { ...o, lg: x.lg, of: x.by.size } : null]; }).filter((x) => x[1])) : null } : { pz: agg(p.pos === 'QB' ? 'pz' : 'rz', 36, cur), rg: agg('rg', 14, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg },
     dvp: dRow ? { pos, season: dRow, last: dRow10 } : null, usage: usage(l, p.team).slice(0, 12), similar: opp ? similar(id, opp) : [],
     oppTeam: opp ? teamTable(l, s).rows.find((x) => x.team === opp) ?? null : null, cols: COLS[l],
   };
@@ -399,7 +415,11 @@ function similar(id: string, opp: string) {
 }
 export function playerShots(id: string, sn: number) {
   const out: number[][] = [];
-  for (const r of db.prepare('SELECT s.game,s.d,g.season,g.start,g.home,g.away FROM shots s JOIN games g ON g.id=s.game WHERE s.player=? AND g.season=? ORDER BY g.start').all(id, sn) as any[]) for (const x of JSON.parse(r.d)) out.push([...x, Math.round(r.start / 1000)]);
+  const box = new Map((byPlayer.get(id) ?? []).map((x) => [x.g.id, x.s.fga as number | undefined])), far = (x: number[]) => Math.hypot(x[0] - 25, x[1]);
+  for (const r of db.prepare('SELECT s.game,s.d,g.season,g.start,g.home,g.away FROM shots s JOIN games g ON g.id=s.game WHERE s.player=? AND g.season=? ORDER BY g.start').all(id, sn) as any[]) {
+    const all = JSON.parse(r.d) as number[][], over = sn >= HEAVE ? all.length - (box.get(r.game) ?? all.length) : 0, heaves = new Set(over > 0 ? all.filter((x) => !x[2] && far(x) >= 34).sort((a, b) => far(b) - far(a)).slice(0, over) : []);
+    for (const x of all) if (!heaves.has(x)) out.push([...x, Math.round(r.start / 1000)]);
+  }
   return out;
 }
 /** Every assist with a recorded spot: x, y, points, period, shot type, scorer, game time. */

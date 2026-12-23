@@ -2,6 +2,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { League } from '../shared/markets.ts';
 import type { Leg } from '../shared/grade.ts';
+import { lean } from '../shared/allow.ts';
 import { backText, injTag, type Injury } from '../shared/inj.ts';
 import { Wall } from './account.tsx';
 import { dayName, face, field, go, legKey, LOCK, logo, odds, PREVIEW, slip, team, time, toggleLeg, ui, useApi } from './lib.ts';
@@ -78,6 +79,11 @@ export function Hit({ h, side = 'over', n = true }: { h: [number, number, number
 }
 /** Defense rank. 1 gives up the least (leans under), 30 or 32 the most (leans over). */
 export const Def = ({ d, l }: { d: [number, number | null] | null; l: League }) => { if (!d) return <span className="dim">–</span>; const n = l === 'NBA' ? 30 : 32; return <span className="heat" style={tint(((d[0] - 1) / (n - 1)) * 2 - 1)} title={d[1] == null ? '' : `Players at this position score ${d[1] >= 0 ? '+' : ''}${Math.round(d[1] * 100)}% against them, compared with their own averages`}>{d[0]}</span>; };
+export const MARK = { 1: ['Favorable', 'fav', 'M9 5.6v6.8M5.6 9h6.8'], 0: ['Neutral', 'neu', 'M5.2 9.7c1.3-1.9 2.6-1.9 3.8-.7s2.5 1.2 3.8-.7'], [-1]: ['Unfavorable', 'unf', 'M9 5.200v4.500M9 12.500v.1'] } as const;
+/** The badge beside a rank: a plus, a wave or an exclamation mark, so it never rests on color alone. */
+export const Badge = ({ x, s = 22 }: { x: -1 | 0 | 1; s?: number }) => { const [t, c, d] = MARK[x]; return <svg className={`bdg ${c}`} width={s} height={s} viewBox="0 0 18 18" role="img" aria-label={t}><path className="p" d="M9 1.3 16.4 6.7 13.9 15.300H4.100L1.6 6.700Z" /><path className="g" d={d} /></svg>; };
+/** A filled rank out of the league, where 1 allows the least. Green suits the side being looked at, red goes against it. */
+export const RankChip = ({ r, of = 30, so = 1, t }: { r: number | null | undefined; of?: number; so?: 1 | -1; t?: string }) => { const x = lean(r, of); return x == null ? <span className="dim">–</span> : <span className={`rkc ${MARK[(x * so || 0) as -1 | 0 | 1][1]}`} title={`${r} of ${of}, where 1 allows the least${t ? `. ${t}` : ''}`}><b>{r}</b>/{of}</span>; };
 /** League rank where 1 is best. */
 export const Rk = ({ n, of }: { n: number | undefined; of: number }) => (n ? <span className="rk noflip" style={tint((1 - ((n - 1) / (of - 1)) * 2) * 0.9)}>{n}</span> : <span className="dim">–</span>);
 /** Letter for a matchup score. 100 is the friendliest matchup for the side being looked at. */
