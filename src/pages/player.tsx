@@ -6,7 +6,7 @@ import { implied as impliedProb } from '../../shared/odds.ts';
 import { fairOdds, fairOver, nearest, realPrices, type Ladder, type Main } from '../../shared/quote.ts';
 import type { Leg } from '../../shared/grade.ts';
 import { ago, day, field, go, longName, logo, mean, median, num, odds, pct, seasonName, settings, sgn, spct, spread, team, toggleLeg, useApi, useMedia, useQuery, when } from '../lib.ts';
-import { A, Book, Card, Cut, Empty, Face, Fail, Ghost, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Ring, Rk, Seg, Switch, tint, tLink, useReveal } from '../ui.tsx';
+import { A, Book, Card, Cut, Empty, Face, Fail, Ghost, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Ring, Rk, Seg, Switch, tint, tLink, useReveal, RankChip } from '../ui.tsx';
 import { BarLog, Lines, Radar, Spread, Trend } from '../charts.tsx';
 import { AssistCard, ShotCard, TY, TypeBar } from '../court.tsx';
 import { active, CLEAR, GameFilters, GQ, passes, type Extra, type Q } from '../gamefilters.tsx';
@@ -152,7 +152,7 @@ function Matchup({ d, l, base, gr, side }: any) {
 /** Shot types against the league, or against what the next opponent allows. */
 function ShotTypes({ d, l }: any) {
   const z = d.zones, T = TY.map((t, i) => ({ t, m: z.t[i * 2], a: z.t[i * 2 + 1], lg: z.lg.t[i * 2] / z.lg.t[i * 2 + 1], o: z.opp ? z.opp.t[i * 2] / Math.max(1, z.opp.t[i * 2 + 1]) : null, rk: z.opp?.rk.t[i] })).filter((x) => x.a > 0).sort((x, y) => y.a - x.a), tot = T.reduce((q, x) => q + x.a, 0);
-  return <Card t="Shot types" w="w6 fillh" className="noflip" r={<span className="xs dim">{seasonName(l, d.season)}</span>}>{T.length ? <><div style={{ padding: '2px 18px 14px' }}><TypeBar d={d} /></div><div className="tw"><table className="tight"><thead><tr><th>Type</th><th>Share</th><th>FG%</th><th>League</th>{z.opp && <><th>{d.opp} allows</th><th>{d.opp} rank</th></>}</tr></thead><tbody>{T.map((x) => <tr key={x.t}><td>{x.t}</td><td>{pct(x.a / tot)}</td><td><b>{pct(x.m / x.a)}</b></td><td className="mut">{pct(x.lg)}</td>{z.opp && <><td className="mut">{pct(x.o)}</td><td>#{x.rk}</td></>}</tr>)}</tbody></table></div><div className="zfoot" style={{ justifyContent: 'flex-start' }}><span>{z.opp ? `Share of shots, then the ${team(l, d.opp).nick} rank against that type.` : 'Share of shots by type.'} From play-by-play.</span></div></> : <Empty t="No games yet" />}</Card>;
+  return <Card t="Shot types" w="w12" className="noflip" r={<span className="xs dim">{seasonName(l, d.season)}</span>}>{T.length ? <><div style={{ padding: '2px 18px 14px' }}><TypeBar d={d} /></div><div className="tw"><table className="tight"><thead><tr><th>Type</th><th>Share</th><th>FG%</th><th>League</th>{z.opp && <><th>{d.opp} allows</th><th>{d.opp} rank</th></>}</tr></thead><tbody>{T.map((x) => <tr key={x.t}><td>{x.t}</td><td>{pct(x.a / tot)}</td><td><b>{pct(x.m / x.a)}</b></td><td className="mut">{pct(x.lg)}</td>{z.opp && <><td className="mut">{pct(x.o)}</td><td><RankChip r={x.rk} /></td></>}</tr>)}</tbody></table></div><div className="zfoot" style={{ justifyContent: 'flex-start' }}><span>{z.opp ? `Share of shots, then the ${team(l, d.opp).nick} rank against that type.` : 'Share of shots by type.'} From play-by-play.</span></div></> : <Empty t="No games yet" />}</Card>;
 }
 function Splits({ d, l, mk, base, line, so, q, set }: any) {
   const cur = d.logs.filter((x: Log) => x.sn === d.season), use = cur.length >= 10 ? cur : d.logs, allAvg = mean(vals(use, l, mk)), pos = d.dvp?.pos ?? 'position';

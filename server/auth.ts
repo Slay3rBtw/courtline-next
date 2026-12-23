@@ -25,7 +25,7 @@ export const site: Site = { free: 3, signups: true, notice: null, ...kvGet<Parti
 export const setSite = (p: Partial<Site>) => { Object.assign(site, p); kvSet('site', site); };
 export type Kind = 'player' | 'team' | 'game';
 export interface User { id: number; email: string; name: string; role: string | null }
-type Seen = Record<Kind, string[]>;
+type Seen = { day: string } & Record<Kind, string[]>;
 const DAY = 864e5, KEEP = 60 * DAY, derive = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>, sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export async function hashPw(p: string) { const salt = randomBytes(16); return `${salt.toString('hex')}:${(await derive(p, salt, 64)).toString('hex')}`; }
@@ -65,17 +65,22 @@ export const dropUser = (id: number) => { db.prepare('DELETE FROM helpmsg WHERE 
 /** Everything the browser may know about its own account. */
 export const mine = (u: User) => { const h = db.prepare('SELECT hash IS NOT NULL pw FROM users WHERE id=?').get(u.id) as { pw: number }; return { id: u.id, name: u.name, email: u.email, admin: u.role === 'admin', pw: !!h.pw, via: (db.prepare('SELECT provider FROM idents WHERE user=? ORDER BY 1').all(u.id) as { provider: string }[]).map((x) => x.provider) }; };
 
-const none = (): Seen => ({ player: [], team: [], game: [] });
-/** What this visitor has opened. The id cookie is set on first contact. */
+/** The day where the server runs. Free views start again when it changes. */
+export const dayOf = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** Milliseconds until that happens. */
+const newDay = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return +d - Date.now(); };
+const none = (): Seen => ({ day: dayOf(), player: [], team: [], game: [] });
+/** What this visitor has opened today. The id cookie is set on first contact. */
 export function visitor(r: Request, w: Response): { id: string; seen: Seen } {
   let id = (r as any).cv ?? cookies(r).cl_v;
   if (!/^[0-9a-f]{32}$/.test(id ?? '')) { id = randomBytes(16).toString('hex'); put(r, w, 'cl_v', id, 365 * DAY); }
   (r as any).cv = id;
   const x = db.prepare('SELECT j FROM visitors WHERE id=?').get(id) as { j: string } | undefined;
-  return { id, seen: x ? { ...none(), ...JSON.parse(x.j) } : none() };
+  const old = x && (JSON.parse(x.j) as Partial<Seen>);
+  return { id, seen: old && old.day === dayOf() ? { ...none(), ...old } : none() };
 }
 export const leftOf = (s: Seen) => ({ player: Math.max(0, site.free - s.player.length), team: Math.max(0, site.free - s.team.length), game: Math.max(0, site.free - s.game.length) });
-/** Opens one page for a visitor, or says no when the free ones are gone. Coming back to a page never costs a second view. */
+/** Opens one page for a visitor, or says no when the free ones are gone. Coming back to a page the same day never costs a second view. */
 export function unlock(seen: Seen, kind: Kind, id: string): 'had' | 'new' | null { if (seen[kind].includes(id)) return 'had'; if (seen[kind].length >= site.free) return null; seen[kind].push(id); return 'new'; }
 
 const OPEN = /^\/(boot|slate|upcoming|foe|allow|home|injuries|tags|status|loading|stream|me|auth|site|view|help)(\/|$)/, TRIM = /^\/(board|trends)\//;
@@ -94,7 +99,7 @@ export function guard(r: Request, w: Response, next: NextFunction) {
   for (const [x, kind, id] of VIEW) {
     const m = x.exec(path); if (!m) continue;
     const v = visitor(r, w), ok = unlock(v.seen, kind, id(m));
-    if (!ok) { w.setHeader('Cache-Control', 'no-store'); w.status(401).json({ locked: kind, error: `You have opened your ${site.free} free ${kind}s` }); return; }
+    if (!ok) { w.setHeader('Cache-Control', 'no-store'); w.status(401).json({ locked: kind, error: `You have opened your ${site.free} free ${kind}s for today` }); return; }
     if (ok === 'new') db.prepare('INSERT OR REPLACE INTO visitors VALUES(?,?,?)').run(v.id, JSON.stringify(v.seen), Date.now());
     return next();
   }
@@ -110,7 +115,7 @@ setInterval(() => { for (const [k, x] of tries) if (Date.now() - x.t > WAIT) tri
 
 export const auth = express.Router();
 const body = express.json({ limit: '20kb' }), no = (w: Response, code: number, error: string, field?: string) => { w.status(code).json({ error, field }); };
-const me = (r: Request, w: Response) => { const u = userOf(r); (r as any).user = u; return u ? { user: mine(u) } : { user: null, free: site.free, left: leftOf(visitor(r, w).seen) }; };
+const me = (r: Request, w: Response) => { const u = userOf(r); (r as any).user = u; return u ? { user: mine(u) } : { user: null, free: site.free, left: leftOf(visitor(r, w).seen), resets: newDay() }; };
 auth.use((_r, w, n) => { w.setHeader('Cache-Control', 'no-store'); n(); });
 auth.get('/me', (r, w) => { w.json(me(r, w)); });
 auth.post('/auth/signup', body, async (r, w) => {

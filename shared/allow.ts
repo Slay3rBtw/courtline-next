@@ -2,7 +2,7 @@ import { market, supportsPeriods, type League } from './markets.ts';
 
 /** What a defense gives up. Rates are built from two totals, so they are never an average of averages. */
 export const RATE: Record<string, { n: string; of: [string, string]; d: number; pct?: true }> = {
-  fgp: { n: 'FG%', of: ['fgm', 'fga'], d: 1, pct: true }, tpp: { n: '3-point %', of: ['tpm', 'tpa'], d: 1, pct: true },
+  fgp: { n: 'FG%', of: ['fgm', 'fga'], d: 1, pct: true }, tpp: { n: '3-point %', of: ['tpm', 'tpa'], d: 1, pct: true }, ftp: { n: 'Free throw %', of: ['ftm', 'fta'], d: 1, pct: true },
   cmpp: { n: 'Completion %', of: ['cmp', 'passAtt'], d: 1, pct: true }, ypa: { n: 'Yards per pass', of: ['passYds', 'passAtt'], d: 1 }, ypc: { n: 'Yards per carry', of: ['rushYds', 'rushAtt'], d: 1 }, ypt: { n: 'Yards per target', of: ['recYds', 'tgts'], d: 1 },
 };
 export const ALLOW_POS: Record<League, string[]> = { NBA: ['PG', 'SG', 'SF', 'PF', 'C'], NFL: ['QB', 'RB', 'WR', 'TE'] };
@@ -15,7 +15,7 @@ export const ALLOW_PER: Record<League, string[]> = { NBA: ['q1', 'h1', 'h2'], NF
 /** Column order of the numbers the server sends. */
 export const allowKeys = (l: League): string[] => [...ALLOW[l], ...Object.keys(RATE).filter((k) => RATE[k].of.every((x) => ALLOW[l].includes(x))), ...ALLOW_PER[l].flatMap((p) => ALLOW[l].filter((k) => supportsPeriods(l, k)).map((k) => `${p}.${k}`))];
 
-const HOW: Record<string, string[]> = { pts: ['fga', 'fgp', 'tpa', 'tpp', 'fta'], reb: ['oreb', 'dreb'], tpm: ['tpa', 'tpp', 'fga'], stl: ['tov'], blk: ['fga'], passYds: ['cmp', 'passAtt', 'cmpp', 'ypa', 'passTd', 'int'], rushYds: ['rushAtt', 'ypc'], recYds: ['rec', 'tgts', 'ypt', 'atd'] };
+const HOW: Record<string, string[]> = { pts: ['fgm', 'fga', 'fgp', 'tpm', 'tpa', 'tpp', 'ftm', 'fta', 'ftp'], reb: ['oreb', 'dreb', 'fga', 'fgp'], ast: ['fgm', 'fga', 'fgp', 'tpm', 'tov'], tpm: ['tpa', 'tpp', 'fgm', 'fga', 'fgp'], stl: ['tov', 'ast'], blk: ['fga', 'fgm', 'fgp'], tov: ['stl', 'ast'], passYds: ['cmp', 'passAtt', 'cmpp', 'ypa', 'passTd', 'int'], rushYds: ['rushAtt', 'ypc'], recYds: ['rec', 'tgts', 'ypt', 'atd'] };
 const NEAR: Record<string, string> = { longCmp: 'passYds', longRush: 'rushYds', longRec: 'recYds', cmp: 'passYds', passAtt: 'passYds', passTd: 'passYds', int: 'passYds', rushAtt: 'rushYds', rec: 'recYds', tgts: 'recYds', fga: 'pts', fgm: 'pts', tpa: 'tpm', fta: 'pts', ftm: 'pts', oreb: 'reb', dreb: 'reb' };
 /** The rows that matter for one prop: the prop and its parts, what drives them, then the prop itself by period. */
 export function allowRows(l: League, base: string): [title: string, keys: string[]][] {

@@ -3,8 +3,7 @@ import { ALLOW, ALLOW_PER, ALLOW_POS, allowKeys, RATE } from '../shared/allow.ts
 import { statValue, supportsPeriods, type League } from '../shared/markets.ts';
 import { byGame, cached, closing, leagueGames, played, players, posGroup, season, teams, type Game, type PG } from './store.ts';
 
-/** Below this many games (or starts) a number is shown without a rank. */
-const FEW = 3, LAST = { NBA: [10, 5], NFL: [5, 3] };
+const LAST = { NBA: [10, 5], NFL: [5, 3] };
 const CLOSED: Record<League, string[]> = { NBA: ['pts', 'reb', 'ast', 'tpm', 'pra', 'pr', 'pa', 'ra', 'stl', 'blk'], NFL: ['passYds', 'passTd', 'cmp', 'passAtt', 'int', 'rushYds', 'rushAtt', 'recYds', 'rec', 'rushRec', 'atd'] };
 type Cell = [avg: number, rank: number | null, n: number] | null;
 interface Tot { v: number[]; n: number[] }
@@ -44,8 +43,8 @@ const table = (l: League, s: number) => cached(`allow:${l}:${s}`, () => {
       (lg[w] ??= {})[id] = out.map((k) => read(tot, k)?.[0] ?? null).map((x) => (x == null ? null : Math.round(x * 100) / 100)); (of[w] ??= {})[id] = [];
       for (const t of sum.keys()) (res[t].d[w] ??= {})[id] = [];
       out.forEach((k, i) => {
-        const a = [...sum].map(([t, o]) => ({ t, x: read(o, k) })), R = a.filter((y) => y.x && y.x[1] >= FEW).sort((y, z) => y.x![0] - z.x![0]); of[w][id][i] = R.length;
-        for (const { t, x } of a) { const j = x ? R.findIndex((y) => y.x![0] === x[0]) : -1; res[t].d[w][id][i] = x ? [Math.round(x[0] * 100) / 100, x[1] >= FEW && j >= 0 ? j + 1 : null, x[1]] : null; }
+        const a = [...sum].map(([t, o]) => ({ t, x: read(o, k) })), R = a.filter((y) => y.x).sort((y, z) => y.x![0] - z.x![0]); of[w][id][i] = R.length;
+        for (const { t, x } of a) { const j = x ? R.findIndex((y) => y.x![0] === x[0]) : -1; res[t].d[w][id][i] = x ? [Math.round(x[0] * 100) / 100, j >= 0 ? j + 1 : null, x[1]] : null; }
       });
     }
   }
@@ -58,6 +57,6 @@ export const allow = (l: League, t: string) => cached(`allowt:${l}:${t}`, () => 
   const overs: Record<string, Record<string, [over: number, under: number, push: number]>> = {};
   for (const g of G) for (const x of faced(g)) { const pos = posGroup(players.get(x.p)); for (const m of C) { const c = closing(g.id, x.p, m), v = c && statValue(l, x.s, m); if (!c || v == null) continue; for (const p of ['ALL', pos]) { const o = ((overs[p] ??= {})[m] ??= [0, 0, 0]); o[v > c.line ? 0 : v < c.line ? 1 : 2]++; } } }
   const busy = (x: PG) => (l === 'NBA' ? x.s.min >= 14 : ALLOW[l].some((k) => (statValue(l, x.s, k) ?? 0) > 0));
-  const recent = G.slice(l === 'NBA' ? -10 : -6).reverse().flatMap((g) => faced(g).filter((x) => ALLOW_POS[l].includes(posGroup(players.get(x.p))) && busy(x)).map((x) => ({ g: g.id, t: g.start, h: x.home ? 1 : 0, p: x.p, n: players.get(x.p)!.name, tm: x.team, pos: posGroup(players.get(x.p)), st: x.s.st ? 1 : 0, min: l === 'NBA' ? Math.round(x.s.min) : x.s.snapPct == null ? null : Math.round(x.s.snapPct), s: Object.fromEntries(ALLOW[l].map((k) => [k, statValue(l, x.s, k)]).filter((y) => y[1])), c: Object.fromEntries(C.map((m) => [m, closing(g.id, x.p, m)?.line]).filter((y) => y[1] != null)) })));
+  const recent = G.slice(l === 'NBA' ? -20 : -10).reverse().flatMap((g) => faced(g).filter((x) => ALLOW_POS[l].includes(posGroup(players.get(x.p))) && busy(x)).map((x) => ({ g: g.id, t: g.start, h: x.home ? 1 : 0, p: x.p, n: players.get(x.p)!.name, tm: x.team, pos: posGroup(players.get(x.p)), st: x.s.st ? 1 : 0, min: l === 'NBA' ? Math.round(x.s.min) : x.s.snapPct == null ? null : Math.round(x.s.snapPct), s: Object.fromEntries(ALLOW[l].map((k) => [k, statValue(l, x.s, k)]).filter((y) => y[1])), c: Object.fromEntries(C.map((m) => [m, closing(g.id, x.p, m)?.line]).filter((y) => y[1] != null)) })));
   return { team: t, season: s, keys: allowKeys(l), last: LAST[l], n: me.n, d: me.d, lg: T.lg, of: T.of, overs, recent };
 });

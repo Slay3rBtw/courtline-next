@@ -50,7 +50,9 @@ function store<T>(key: string, init: T) {
 }
 export interface Settings { theme: 'auto' | 'light' | 'dark' | 'black'; odds: 'us' | 'dec'; /** Bet by plain amount or by units. */ wager: 'money' | 'unit'; /** The last plain amount used. */ amt: number; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; view: 'table' | 'cards'; /** Games strip stays put. */ still?: boolean; /** The Christmas touch in December. On unless turned off. */ xmas?: boolean; v: number }
 const INR = /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone);
-export const settings = store<Settings>('cl.settings2', { theme: 'dark', odds: 'us', wager: 'money', amt: INR ? 500 : 20, unit: INR ? 500 : 10, cur: INR ? '₹' : '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', view: 'table', v: 3 });
+/** What a new visitor starts with. */
+export const FRESH: Settings = { theme: 'dark', odds: 'us', wager: 'money', amt: INR ? 500 : 20, unit: INR ? 500 : 10, cur: INR ? '₹' : '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', view: 'table', v: 3 };
+export const settings = store<Settings>('cl.settings2', FRESH);
 // The first version always started in dollars. Move people in India who never changed that to rupees.
 if (settings.get().v < 3) settings.set((s) => ({ ...s, v: 3, ...(INR && s.cur === '$' && s.unit === 10 ? { cur: '₹', unit: 500 } : {}) }));
 export const views = store<{ l: League; n: string; q: Record<string, string> }[]>('cl.views', []);
@@ -63,12 +65,13 @@ export const toggleLeg = (l: Leg) => slip.set((s) => (s.some((x) => legKey(x) ==
 
 /* ---------- account ---------- */
 export interface User { id: number; name: string; email: string; /** Can open the admin area. */ admin: boolean; /** Has a password, not only Google or Apple. */ pw: boolean; via: string[] }
-export interface Me { user: User | null; free: number; left: Record<'player' | 'team' | 'game', number>; ready: boolean }
+export interface Me { user: User | null; free: number; left: Record<'player' | 'team' | 'game', number>; ready: boolean; /** Milliseconds until free views start again. */ resets?: number }
 /* The preview has no server, so nothing in it is locked. */
 let who: Me = { user: PREVIEW ? { id: 0, name: '', email: '', admin: false, pw: true, via: [] } : null, free: 3, left: { player: 3, team: 3, game: 3 }, ready: PREVIEW }; const whoF = new Set<() => void>();
 const setMe = (x: Partial<Me>) => { who = { ...who, ...x, ready: true }; whoF.forEach((f) => f()); };
 export const useMe = () => useSyncExternalStore((c) => { whoF.add(c); return () => whoF.delete(c); }, () => who);
-export const refreshMe = async (force = false) => { if (PREVIEW || (who.user && !force)) return; try { setMe(await (await fetch('/api/me')).json()); } catch { /* offline: keep what we knew */ } };
+let dawn = 0;
+export const refreshMe = async (force = false) => { if (PREVIEW || (who.user && !force)) return; try { const x = await (await fetch('/api/me')).json(); setMe(x); clearTimeout(dawn); if (x.resets) dawn = window.setTimeout(() => refreshMe(), x.resets + 2000); } catch { /* offline: keep what we knew */ } };
 /** The sign-up popup: why it is open, and which form it shows. */
 export const gate = store<{ why: string | null }>('', { why: null });
 /** Things that hold for the whole site, plus the little counts on the Help and Admin buttons. */
@@ -98,7 +101,7 @@ async function pull() {
 }
 /** Everything on screen was fetched as someone else, so forget it and ask again. */
 const again = () => { cache.clear(); flying.clear(); for (const f of subs) f(); if (connected) connect(); };
-export async function startMe() { if (PREVIEW) return; refreshSite(); bets.on(pushData); pins.on(pushData); views.on(pushData); try { setMe(await (await fetch('/api/me')).json()); } catch { /* offline */ } await pull(); }
+export async function startMe() { if (PREVIEW) return; refreshSite(); bets.on(pushData); pins.on(pushData); views.on(pushData); await refreshMe(); await pull(); }
 export async function sign(kind: 'signup' | 'login' | 'password' | 'delete', b: Record<string, string>): Promise<{ error: string; field?: string } | null> {
   let r: Response; try { r = await fetch(`/api/auth/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); } catch { return { error: 'The server is not answering. Try again in a moment' }; }
   const d = await r.json().catch(() => null); if (!r.ok) return { error: d?.error ?? 'Something went wrong', field: d?.field };
