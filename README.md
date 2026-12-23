@@ -1,4 +1,4 @@
-# CourtLine
+# CourtLine PRO
 
 NBA and NFL player props with real lines, real results, and a source for every number.
 
@@ -23,8 +23,20 @@ Open http://localhost:3000. The first start downloads three seasons of games. A 
 Visitors can look at the homepage, the schedule, injuries, the first three props, and up to three players, three teams and three games. Opening more shows a sign-up popup. An account is free and unlocks everything.
 
 - Accounts, tracked bets, pinned players and saved views live in this site's own database. Passwords are stored as salted hashes, never as text.
-- There is no email service, so addresses are not verified and there are no reset emails. If someone forgets their password, run `npm run password -- their@email.com` in this folder. It prints a new one.
-- The free limit is `FREE` in `server/auth.ts`. A visitor who clears their cookies starts again, as on any site without a login.
+- There is no email service, so addresses are not verified and there are no reset emails. If someone forgets their password, an admin can reset it, or run `npm run password -- their@email.com` in this folder. It prints a new one.
+- Visitors start with 3 free views of each kind. An admin can change that. A visitor who clears their cookies starts again, as on any site without a login.
+
+## Admin
+
+Sign up on the site, then run `npm run admin -- your@email.com` in this folder. Log in and open **Admin** (or `/admin`). It shows who is on the site, requests and page views, and the help inbox. It can suspend, log out, reset, promote or delete accounts, change the free limit, close sign-ups, post a message to everyone and start a data refresh. Changes are kept in an activity log. `npm run admin` lists the admins, and `--remove` after an email takes the role away.
+
+Only totals are counted, not which person opened which page. Passwords are never visible.
+
+## Google, Apple and Discord
+
+Each button shows on the log in form once an admin has saved that company's keys under Admin, Google and Apple. The page there lists the steps and the return address to register. Google and Discord work on localhost. Apple needs a paid developer account and an https address. The keys are stored in this site's database, so keep the `data` folder private.
+
+If someone's Google email already has an account here, they log in with that account's password once, and the two are joined after that. This is because addresses are not verified at sign-up.
 
 ## Put it online
 

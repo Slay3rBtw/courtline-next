@@ -2,7 +2,9 @@ import { allow } from './allow.ts';
 import express, { type Request, type Response } from 'express';
 import type { League } from '../shared/markets.ts';
 import * as A from './analytics.ts';
+import { admin, counter, enter, people } from './admin.ts';
 import { access, auth, guard } from './auth.ts';
+import { oauth } from './oauth.ts';
 import { db, kvGet } from './db.ts';
 import * as X from './deep.ts';
 import * as Z from './tools.ts';
@@ -15,7 +17,7 @@ import { gameCheck, projectGame } from './ratings.ts';
 import { byGame, cached, closing, games, leagueGames, lines, onChange, players, season, teams, version, type Game } from './store.ts';
 
 export const api = express.Router();
-api.use(auth); api.use(guard);
+api.use(counter); api.use(auth); api.use(oauth); api.use('/admin', admin); api.use(guard); api.use(people);
 const lg = (r: Request): League => (String(r.params.league).toUpperCase() === 'NFL' ? 'NFL' : 'NBA');
 const sn = (r: Request, l: League) => { const s = Number(r.params.season); return seasons(l).includes(s) ? s : season(l); };
 /** Sends JSON tagged with the data version, so unchanged data costs one tiny 304. */
@@ -53,7 +55,10 @@ api.get('/game/:id', send(url, (r) => {
   const side = (t: string) => ({ row: tt.rows.find((x) => x.team === t) ?? null, form: A.teamForm(l, t, 10, g.start), zone: { off: z.off.get(t) ?? null, def: z.def.get(t) ?? null }, usage: g.state === 'post' ? [] : A.usage(l, t).slice(0, 14), inj: g.state === 'post' ? [] : A.roster(l, t).filter((p) => p.inj).map((p) => ({ ...A.cardP(p.id) })), ats: null });
   const b = g.state === 'pre' ? A.board(l) : null;
   const propsClose: any[] = []; if (g.state === 'post') for (const x of byGame.get(g.id) ?? []) { const m = lines.get(`${g.id}|${x.p}`); if (m) for (const k of Object.keys(m)) { const c = closing(g.id, x.p, k)!; propsClose.push([x.p, k, c.line, c.o, c.u, c.l0]); } }
-  return { game: { ...A.gameCard(g), refs: g.j.refs ?? [], att: g.j.att ?? null, tm: g.j.tm ?? null }, cols: tt.cols, home: side(g.home), away: side(g.away), lgZone: z.lg, h2h: h2h.sort((a, b2) => b2.start - a.start).slice(0, 8), proj: projectGame(g), res: g.state === 'post' ? A.betResult(g, true) : null, box: box(g), props: b ? { rows: b.rows.filter((x) => x.g === g.id), players: Object.fromEntries(Object.entries(b.players).filter(([, p]) => p.team === g.home || p.team === g.away)) } : null, close: propsClose };
+  // Every spread and total the books hang on this game, and both teams' results this season to hold a line against.
+  const lad = g.state === 'pre' ? (db.prepare('SELECT book b,j,ts FROM gl WHERE game=? ORDER BY book').all(g.id) as any[]).map((x) => ({ b: x.b, ts: x.ts, j: JSON.parse(x.j) })) : [];
+  const past = (t: string) => (g.state !== 'pre' ? [] : A.teamForm(l, t, 120, g.start).filter((x) => { const y = games.get(x.id)!; return y.season === g.season && y.stype !== 1; }).map((x) => [x.pf, x.pa, Number(x.home)]));
+  return { lad, past: { home: past(g.home), away: past(g.away) }, game: { ...A.gameCard(g), refs: g.j.refs ?? [], att: g.j.att ?? null, tm: g.j.tm ?? null }, cols: tt.cols, home: side(g.home), away: side(g.away), lgZone: z.lg, h2h: h2h.sort((a, b2) => b2.start - a.start).slice(0, 8), proj: projectGame(g), res: g.state === 'post' ? A.betResult(g, true) : null, box: box(g), props: b ? { rows: b.rows.filter((x) => x.g === g.id), players: Object.fromEntries(Object.entries(b.players).filter(([, p]) => p.team === g.home || p.team === g.away)) } : null, close: propsClose };
 }));
 /** Without an account the board stops after three props, one player each. */
 const firstThree = (l: League) => { const b = A.board(l), seen = new Set<string>(), rows = [...b.rows].filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.gr).sort((x, y) => y.line - x.line).filter((x) => !seen.has(x.g) && seen.add(x.g)).slice(0, 3); return { ...b, rows, players: Object.fromEntries(rows.map((x) => [x.p, b.players[x.p]])), locked: b.rows.length - rows.length }; };
@@ -132,7 +137,7 @@ api.post('/track', express.json({ limit: '200kb' }), (r, w) => {
 api.get('/stream', (r, w) => {
   w.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   const push = () => { w.write(`data: ${version}\n\n`); (w as any).flush?.(); };
-  push(); const off = onChange(push), t = setInterval(() => { w.write(': ok\n\n'); (w as any).flush?.(); }, 25000);
-  r.on('close', () => { off(); clearInterval(t); });
+  push(); const off = onChange(push), left = enter(r), t = setInterval(() => { w.write(': ok\n\n'); (w as any).flush?.(); }, 25000);
+  r.on('close', () => { off(); left(); clearInterval(t); });
 });
 api.use((_r, w) => { w.status(404).json({ error: 'Not found' }); });

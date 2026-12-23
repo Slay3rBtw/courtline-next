@@ -1,9 +1,11 @@
-import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, LifeBuoy, ShieldCheck, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { League } from '../shared/markets.ts';
+import { Help, Notice } from './help.tsx';
+import { AdminPage } from './pages/admin.tsx';
 import { AccountPage, FreeLeft, Gate, Members, SignIn } from './account.tsx';
 import { Home } from './pages/home.tsx';
-import { back, boot, connect, prev, startMe, useMe, get, go, loadPreview, PREVIEW, taken, setBoot, settings, slip, team, ui, usePath, type Boot } from './lib.ts';
+import { back, boot, connect, help, isDark, site, viewed, prev, startMe, useMe, get, go, loadPreview, PREVIEW, taken, setBoot, settings, slip, team, ui, usePath, type Boot } from './lib.ts';
 import { A, Face, Fail, Inj, Load, Logo, pLink, tip, TipLayer, tLink } from './ui.tsx';
 import { Slip } from './slip.tsx';
 import { Strip } from './strip.tsx';
@@ -35,7 +37,7 @@ function pageName(to: string) {
   const s = to.split('?')[0].split('/').filter(Boolean); if (!s.length) return 'Home';
   if (s[0] === 'player') return boot?.players.find((p) => p[0] === `${s[1].toUpperCase()}:${s[2]}`)?.[1] ?? 'Player';
   if (s[0] === 'team') return team(s[1].toUpperCase() as League, s[2]).nick; if (s[0] === 'game') return 'Matchup';
-  const k = /^(nba|nfl)$/i.test(s[0]) ? s[1] ?? '' : s[0]; return NAV.find((n) => n[0] === k)?.[1] ?? ({ settings: 'Settings', status: 'Data status', signup: 'Sign up', login: 'Log in' } as Record<string, string>)[k] ?? 'last page';
+  const k = /^(nba|nfl)$/i.test(s[0]) ? s[1] ?? '' : s[0]; return NAV.find((n) => n[0] === k)?.[1] ?? ({ settings: 'Settings', status: 'Data status', signup: 'Sign up', login: 'Log in', admin: 'Admin' } as Record<string, string>)[k] ?? 'last page';
 }
 export const lgPath = (l: League, p: string) => `/${l.toLowerCase()}${p ? `/${p}` : ''}`;
 
@@ -53,26 +55,29 @@ export function App() {
   useEffect(() => { if (sport && sport !== st.league) settings.set((s) => ({ ...s, league: sport as League })); }, [sport]);
   const page = !seg.length ? 'home' : seg[0].length === 3 && sport ? seg[1] ?? '' : seg[0], here = page === 'game' ? '' : page === 'player' ? 'props' : page === 'team' ? 'teams' : page;
   const group = GROUPS.find((g) => g[1].some((x) => x[0] === here)) ?? null, to = (k: string) => (k === 'bets' ? '/bets' : lgPath(l, k)), me = useMe(), from = prev(), fromName = from == null ? '' : pageName(from);
-  const dark = st.theme === 'dark' || st.theme === 'black' || (st.theme === 'auto' && !matchMedia('(prefers-color-scheme:light)').matches);
-  useEffect(() => { document.title = `${page === 'home' ? 'NBA and NFL props' : `${NAV.find((n) => n[0] === here)?.[1] ?? 'CourtLine'} · ${l}`} · CourtLine`; }, [here, l]);
+  const dark = isDark();
+  useEffect(() => { document.title = `${page === 'home' ? 'NBA and NFL props' : `${NAV.find((n) => n[0] === here)?.[1] ?? 'Player props'} · ${l}`} · CourtLine PRO`; }, [here, l]);
+  const at = page === 'player' || page === 'team' || page === 'game' ? `${seg[1]?.toUpperCase()}:${seg[2]}` : ''; useEffect(() => { if (ready) viewed(page || 'games', at); }, [ready, page, at, l]);
+  const S2 = site.use(), Dot = ({ n }: { n: number }) => (n > 0 ? <i className="ndot">{n > 9 ? '9+' : n}</i> : null);
   const flip = () => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }));
   return <>
-    <Snow /><header className="top"><Lights /><button className="ic back" disabled={!from} title={from ? `Back to ${fromName}` : 'Nothing to go back to yet'} aria-label={from ? `Back to ${fromName}` : 'Back'} onClick={() => back()}><ArrowLeft size={20} />{from && <span className="hide-m">{fromName}</span>}</button><A to="/" className="brand" aria-label="CourtLine home"><Mark /><span className="hide-m">CourtLine</span></A>
+    <Snow /><header className="top"><Lights /><button className="ic back" disabled={!from} title={from ? `Back to ${fromName}` : 'Nothing to go back to yet'} aria-label={from ? `Back to ${fromName}` : 'Back'} onClick={() => back()}><ArrowLeft size={20} />{from && <span className="hide-m">{fromName}</span>}</button><A to="/" className="brand" aria-label="CourtLine PRO home"><Mark /><span className="hide-m">CourtLine</span><i className="pro">PRO</i></A>
       <div className="lg" role="group" aria-label="League">{(['NBA', 'NFL'] as League[]).map((x) => <button key={x} aria-pressed={x === l} onClick={() => { settings.set((s) => ({ ...s, league: x })); const k = NAV.some((n) => n[0] === here) ? here : ''; go(page === 'home' ? '/' : k === 'bets' ? '/bets' : lgPath(x, k)); }}>{x}</button>)}</div>
       <nav className="main hide-m" aria-label="Main"><A to="/" aria-current={page === 'home' ? 'true' : undefined}>Home</A>{GROUPS.map((g) => <A key={g[0]} to={to(g[1][0][0])} aria-current={group === g ? 'true' : undefined}>{g[0]}</A>)}</nav>
-      <div className="e"><button className="find" onClick={() => setFind(true)} aria-label="Search players and teams"><Search size={17} /><span>Search</span><kbd>/</kbd></button><button className="ic hide-m" title={dark ? 'Light theme' : 'Dark theme'} aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={flip}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button><A to="/settings" className="ic hide-m" title="Settings" aria-label="Settings"><Settings2 size={18} /></A>{!PREVIEW && me.user && <A to="/settings" className="ic hide-m" title={me.user.name} aria-label="Your account"><CircleUser size={19} /></A>}<SignIn /><button className="slipb" onClick={() => ui.set({ open: !U.open })}>Slip{S.length > 0 && ` · ${S.length}`}</button><button className="ic hide-d" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button></div></header>
+      <div className="e"><button className="find" onClick={() => setFind(true)} aria-label="Search players and teams"><Search size={17} /><span>Search</span><kbd>/</kbd></button><button className="ic hide-m hide-n" title={dark ? 'Light theme' : 'Dark theme'} aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={flip}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{!PREVIEW && <button className="ic hide-m" title="Help and feedback" aria-label={`Help and feedback${S2.replies ? `, ${S2.replies} new` : ''}`} onClick={() => help.set({ open: true })}><LifeBuoy size={18} /><Dot n={S2.replies} /></button>}{me.user?.admin && <A to="/admin" className="ic hide-m" title="Admin" aria-label={`Admin${S2.inbox ? `, ${S2.inbox} new messages` : ''}`}><ShieldCheck size={19} /><Dot n={S2.inbox} /></A>}{!PREVIEW && me.user ? <A to="/settings" className="ic hide-m" title={`${me.user.name}, settings`} aria-label="Your account and settings"><CircleUser size={19} /></A> : <A to="/settings" className="ic hide-m" title="Settings" aria-label="Settings"><Settings2 size={18} /></A>}<SignIn /><button className="slipb" onClick={() => ui.set({ open: !U.open })}>Slip{S.length > 0 && ` · ${S.length}`}</button><button className="ic hide-d" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button></div></header>
     {group && group[1].length > 1 && <nav className="sub hide-m" aria-label={group[0]}>{group[1].map(([k, n, I]) => <A key={k} to={to(k)} aria-current={here === k ? 'page' : undefined}><I size={16} strokeWidth={2} />{n}</A>)}</nav>}
     {ready && <Strip l={l} at={page === 'game' ? `${seg[1]?.toUpperCase()}:${seg[2]}` : ''} />}
-    {ready && page !== 'home' && page !== 'signup' && page !== 'login' && <FreeLeft />}
+    {ready && <Notice />}
+    {ready && !['home', 'signup', 'login', 'admin'].includes(page) && <FreeLeft />}
     {PREVIEW && ready && <p className="snap">Preview of the real site, frozen at {new Date(taken).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Scores and prices update by themselves once it is running.</p>}
     {!PREVIEW && ready && page !== 'status' && <Filling />}
     <main key={err ? 'e' : 'm'}>{err ? <Fail e={err} retry={load} /> : setup ? <Setup done={load} /> : !ready ? <Load h={180} n={3} /> : <Page page={page} seg={seg} l={l} />}</main>
-    <footer className="foot"><span>CourtLine shows a dash when a number is missing. It never fills one in.</span><A className="u" to="/status">Data status</A><A className="u" to="/settings">Settings</A><span>For research only. If betting stops being fun, call 1-800-GAMBLER.</span></footer>
+    <footer className="foot"><span>CourtLine PRO shows a dash when a number is missing. It never fills one in.</span><A className="u" to="/status">Data status</A><A className="u" to="/settings">Settings</A>{!PREVIEW && <button className="u" onClick={() => help.set({ open: true })}>Help and feedback</button>}{!PREVIEW && (!me.user || me.user.admin) && <A className="u" to="/admin">{me.user ? 'Admin' : 'Admin sign in'}</A>}<span>For research only. If betting stops being fun, call 1-800-GAMBLER.</span></footer>
     <nav className="tabbar" aria-label="Main">{([['home', 'Home', House], ['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['bets', 'My bets', ListChecks]] as const).map(([k, n, I]) => <A key={k} to={k === 'home' ? '/' : k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={20} />{n}</A>)}<button onClick={() => ui.set({ open: true })}><span className="bk" style={{ height: 20, minWidth: 26, fontSize: 13, background: S.length ? 'var(--btn)' : undefined, color: S.length ? 'var(--btnk)' : undefined }}>{S.length}</span>Slip</button></nav>
     {ready && U.open && <Slip />}
-    <Gate />
+    <Gate />{ready && !PREVIEW && <Help />}
     {ready && find && <Find close={() => setFind(false)} l={l} />}
-    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div><nav className="sheetnav" aria-label="All pages">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={18} />{n}</A>)}</Fragment>)}<span className="gp">Site</span>{!PREVIEW && !me.user && <><A to="/signup"><CircleUser size={18} />Sign up</A><A to="/login"><CircleUser size={18} />Log in</A></>}<A to="/settings"><Settings2 size={18} />Settings</A><A to="/status"><Activity size={18} />Data status</A></nav><button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={flip}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
+    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div><nav className="sheetnav" aria-label="All pages">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={18} />{n}</A>)}</Fragment>)}<span className="gp">Site</span>{!PREVIEW && !me.user && <><A to="/signup"><CircleUser size={18} />Sign up</A><A to="/login"><CircleUser size={18} />Log in</A></>}{!PREVIEW && <button onClick={() => { setMenu(false); help.set({ open: true }); }}><LifeBuoy size={18} />Help and feedback{S2.replies > 0 && <span className="cnt">{S2.replies}</span>}</button>}{!PREVIEW && me.user?.admin && <A to="/admin"><ShieldCheck size={18} />Admin{S2.inbox > 0 && <span className="cnt">{S2.inbox}</span>}</A>}<A to="/settings"><Settings2 size={18} />Settings</A><A to="/status"><Activity size={18} />Data status</A></nav><button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={flip}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
     <TipLayer />
   </>;
 }
@@ -96,7 +101,7 @@ const progress = (x: Loading) => (x.total ? `${x.step}: ${x.done.toLocaleString(
 function Setup({ done }: { done: () => void }) {
   const { x, lost } = useLoading(1000, (d) => d.ready);
   useEffect(() => { if (x?.ready) done(); }, [x?.ready]);
-  return <div className="card setup" role="status"><h1>Setting up CourtLine</h1>
+  return <div className="card setup" role="status"><h1>Setting up CourtLine PRO</h1>
     <p>This is the first start, so the site is downloading this season's games, rosters and today's prop prices. It opens by itself when they are in.</p>
     <progress max={x?.total || undefined} value={x?.total ? x.done : undefined} aria-label="Download progress" />
     <p className="dim">{lost ? 'The server stopped answering. Check that its window is still open.' : x?.step ? progress(x) : 'Starting'}</p></div>;
@@ -137,6 +142,7 @@ function Page({ page, seg, l }: { page: string; seg: string[]; l: League }) {
     case 'bets': return <Bets />;
     case 'model': return <Lab l={l} />;
     case 'status': return <Status />;
+    case 'admin': return PREVIEW ? <Home l={l} /> : <AdminPage />;
     case 'settings': return <SettingsPage />;
     default: return <div className="card empty"><h3>There is no page here</h3><p><A className="u" to={lgPath(l, '')}>Go to today's games</A></p></div>;
   }

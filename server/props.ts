@@ -1,12 +1,13 @@
 /** Player prop prices from three books. Every row keeps the book it came from. */
 import type { League } from '../shared/markets.ts';
 import { parseAmerican } from '../shared/odds.ts';
+import type { GameLadders } from '../shared/gameline.ts';
 import { sane, type Rung } from '../shared/quote.ts';
 import { getJson, NotFound, pool } from './http.ts';
 import { normName } from './teams.ts';
 
 export interface Quote { player: string; market: string; line: number; o: number | null; u: number | null; l0?: number | null; o0?: number | null; u0?: number | null; ts?: number }
-export interface BookResult { quotes: Quote[]; alts: Map<string, Record<string, Rung[]>> }
+export interface BookResult { quotes: Quote[]; alts: Map<string, Record<string, Rung[]>>; game?: GameLadders }
 
 const T: Record<League, Record<string, string>> = {
   NBA: { 1: 'pts', 2: 'ast', 3: 'reb', 4: 'tpm', 5: 'stl', 6: 'blk', 87: 'pa', 88: 'pr', 89: 'ra', 90: 'pra', 91: 'sb' },
@@ -146,6 +147,47 @@ export function kambiMarket(l: League, label: string): string | null {
   return marketFromLabel(l, `${(m?.[1] ?? label).replace(/by the player.*|scored by.*/i, '').replace(/^\d+\+ /, '')} ${per}`);
 }
 
+/** Collects the two sides of each full-game line, whatever order the feed sends them in. */
+function ladders() {
+  const m = new Map<keyof GameLadders, Map<number, Rung>>();
+  return {
+    put(k: keyof GameLadders, line: number, side: 1 | 2, price: number) { const a = m.get(k) ?? m.set(k, new Map()).get(k)!, r = a.get(line) ?? a.set(line, [line, null, null]).get(line)!; r[side] ??= price; },
+    out(): GameLadders { return Object.fromEntries([...m].map(([k, a]) => [k, sane([...a.values()])]).filter(([, a]) => a.length)); },
+  };
+}
+const named = (x: unknown, nick: string) => String(x ?? '').toLowerCase().endsWith(nick.toLowerCase());
+/** Full-game spreads, totals and team totals. Halves, quarters and side bets carry other words in the label, so only exact labels count. */
+export function kambiGame(offers: any[], home: string, away: string): GameLadders {
+  const L = ladders();
+  for (const b of offers) {
+    const label = String(b.criterion?.englishLabel ?? '').replace(/ - Including Overtime$/i, ''), team = /^Total Points by (.+)$/i.exec(label)?.[1];
+    const k: keyof GameLadders | null = label === 'Point Spread' ? 'margin' : label === 'Total Points' ? 'total' : team && named(team, home) ? 'home' : team && named(team, away) ? 'away' : null;
+    if (!k) continue;
+    for (const o of b.outcomes ?? []) {
+      const price = parseAmerican(o.oddsAmerican); if (o.status !== 'OPEN' || price == null || o.line == null) continue;
+      const x = o.line / 1000;
+      if (k !== 'margin') { if (o.type === 'OT_OVER' || o.type === 'OT_UNDER') L.put(k, x, o.type === 'OT_OVER' ? 1 : 2, price); }
+      else if (named(o.participant, home)) L.put(k, -x || 0, 1, price); else if (named(o.participant, away)) L.put(k, x, 2, price);
+    }
+  }
+  return L.out();
+}
+export function bovadaGame(groups: any[], home: string, away: string): GameLadders {
+  const L = ladders();
+  for (const g of groups) for (const m of g.markets ?? []) {
+    if (!/^(Game|Alternate) Lines$/i.test(g.description ?? '') || m.status !== 'O' || m.period?.live || !m.period?.main) continue;
+    const d = String(m.description ?? ''), team = /^Total Points - (.+)$/i.exec(d)?.[1];
+    const k: keyof GameLadders | null = /^(Point )?Spread$/i.test(d) ? 'margin' : /^Total( Points)?$/i.test(d) ? 'total' : team && named(team, home) ? 'home' : team && named(team, away) ? 'away' : null;
+    if (!k) continue;
+    for (const o of m.outcomes ?? []) {
+      const price = parseAmerican(o.price?.american), x = num(o.price?.handicap); if (o.status !== 'O' || price == null || x == null) continue;
+      if (k !== 'margin') { if (o.type === 'O' || o.type === 'U') L.put(k, x, o.type === 'O' ? 1 : 2, price); }
+      else if (named(o.description, home)) L.put(k, -x || 0, 1, price); else if (named(o.description, away)) L.put(k, x, 2, price);
+    }
+  }
+  return L.out();
+}
+
 const KP = { NBA: 'basketball/nba', NFL: 'american_football/nfl' };
 export async function kambiEvents(l: League): Promise<{ id: number; home: string; away: string; start: number; live: boolean }[]> {
   const d = await getJson(`https://eu-offering-api.kambicdn.com/offering/v2018/ub/listView/${KP[l]}/all/all/matches.json?lang=en_US&market=US`, 'Unibet (Kambi)');
@@ -154,7 +196,7 @@ export async function kambiEvents(l: League): Promise<{ id: number; home: string
     return { id: e.event.id, home: h, away: a, start: Date.parse(e.event.start), live: e.event.state === 'STARTED' };
   });
 }
-export async function kambiProps(l: League, id: number, resolve: (n: string) => string | null) {
+export async function kambiProps(l: League, id: number, resolve: (n: string) => string | null, home: string, away: string) {
   const d = await getJson(`https://eu-offering-api.kambicdn.com/offering/v2018/ub/betoffer/event/${id}.json?lang=en_US&market=US`, 'Unibet (Kambi)');
   const raws: Raw[] = [];
   for (const b of d.betOffers ?? []) {
@@ -173,7 +215,7 @@ export async function kambiProps(l: League, id: number, resolve: (n: string) => 
       if (side) raws.push({ name: o.participant, market, line, side, price, mile: !!plus });
     }
   }
-  return assemble(raws, resolve);
+  return { ...assemble(raws, resolve), game: kambiGame(d.betOffers ?? [], home, away) };
 }
 
 const BP = { NBA: 'basketball/nba', NFL: 'football/nfl' };
@@ -185,7 +227,7 @@ export async function bovadaEvents(l: League): Promise<{ link: string; home: str
     return { link: e.link, home: h, away: a, start: e.startTime };
   });
 }
-export async function bovadaProps(l: League, link: string, resolve: (n: string) => string | null) {
+export async function bovadaProps(l: League, link: string, resolve: (n: string) => string | null, home: string, away: string) {
   const d = await getJson<any[]>(`${BOV}${link.replace(/^\//, '')}`, 'Bovada');
   const raws: Raw[] = [];
   for (const g of d?.[0]?.events?.[0]?.displayGroups ?? []) for (const m of g.markets ?? []) {
@@ -210,7 +252,7 @@ export async function bovadaProps(l: League, link: string, resolve: (n: string) 
       }
     }
   }
-  return assemble(raws, resolve);
+  return { ...assemble(raws, resolve), game: bovadaGame(d?.[0]?.events?.[0]?.displayGroups ?? [], home, away) };
 }
 
 /** Matches a book's event to ours by nickname and start time (within 6 hours). */

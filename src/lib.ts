@@ -14,10 +14,11 @@ async function fromSnap(u: string) { const m = /^(player|shots|assists|more)\/(N
 /* ---------- data ---------- */
 let ver = 0; const subs = new Set<() => void>();
 export const onVersion = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-export let connected = false;
+export let connected = false; let es: EventSource | null = null;
+/** Opens the live connection. Called again after logging in or out, so the server knows who is on the site. */
 export function connect() {
   if (PREVIEW) return;
-  const es = new EventSource('/api/stream');
+  es?.close(); es = new EventSource('/api/stream');
   es.onopen = () => { connected = true; };
   es.onmessage = (e) => { const v = Number(e.data); if (v !== ver) { const first = !ver; ver = v; if (!first) for (const f of subs) f(); } };
   es.onerror = () => { connected = false; };
@@ -61,14 +62,27 @@ export const legKey = (l: Leg) => [l.g, l.kind, l.p ?? l.team ?? '', l.m ?? '', 
 export const toggleLeg = (l: Leg) => slip.set((s) => (s.some((x) => legKey(x) === legKey(l)) ? s.filter((x) => legKey(x) !== legKey(l)) : [...s.filter((x) => !(x.g === l.g && x.kind === l.kind && x.p === l.p && x.m === l.m && x.team === l.team && x.line === l.line)), l].slice(-15)));
 
 /* ---------- account ---------- */
-export interface Me { user: { id: number; name: string; email: string } | null; free: number; left: Record<'player' | 'team' | 'game', number>; ready: boolean }
+export interface User { id: number; name: string; email: string; /** Can open the admin area. */ admin: boolean; /** Has a password, not only Google or Apple. */ pw: boolean; via: string[] }
+export interface Me { user: User | null; free: number; left: Record<'player' | 'team' | 'game', number>; ready: boolean }
 /* The preview has no server, so nothing in it is locked. */
-let who: Me = { user: PREVIEW ? { id: 0, name: '', email: '' } : null, free: 3, left: { player: 3, team: 3, game: 3 }, ready: PREVIEW }; const whoF = new Set<() => void>();
+let who: Me = { user: PREVIEW ? { id: 0, name: '', email: '', admin: false, pw: true, via: [] } : null, free: 3, left: { player: 3, team: 3, game: 3 }, ready: PREVIEW }; const whoF = new Set<() => void>();
 const setMe = (x: Partial<Me>) => { who = { ...who, ...x, ready: true }; whoF.forEach((f) => f()); };
 export const useMe = () => useSyncExternalStore((c) => { whoF.add(c); return () => whoF.delete(c); }, () => who);
-export const refreshMe = async () => { if (PREVIEW || who.user) return; try { setMe(await (await fetch('/api/me')).json()); } catch { /* offline: keep what we knew */ } };
+export const refreshMe = async (force = false) => { if (PREVIEW || (who.user && !force)) return; try { setMe(await (await fetch('/api/me')).json()); } catch { /* offline: keep what we knew */ } };
 /** The sign-up popup: why it is open, and which form it shows. */
 export const gate = store<{ why: string | null }>('', { why: null });
+/** Things that hold for the whole site, plus the little counts on the Help and Admin buttons. */
+export interface SiteInfo { free: number; signups: boolean; notice: { id: number; t: string; tone: 'info' | 'warn' } | null; via: string[]; link: { p: string; email: string } | null; replies: number; inbox: number }
+export const site = store<SiteInfo>('', { free: 3, signups: true, notice: null, via: [], link: null, replies: 0, inbox: 0 });
+export const refreshSite = async () => { if (PREVIEW) return; try { const r = await fetch('/api/site'); if (r.ok) site.set(await r.json()); } catch { /* offline: keep what we knew */ } };
+onVersion(refreshSite);
+/** Sends JSON and gives back the answer, or a sentence saying what went wrong. */
+export async function send<T = any>(u: string, b: unknown = {}, method = 'POST'): Promise<{ d: T; error: null } | { d: null; error: string; field?: string }> {
+  try { const r = await fetch(`/api/${u}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }), d = await r.json().catch(() => null); return r.ok ? { d, error: null } : { d: null, error: d?.error ?? 'Something went wrong', field: d?.field }; } catch { return { d: null, error: 'The server is not answering. Try again in a moment' }; }
+}
+/** Counts one page view. The server keeps totals only, not who looked at what. */
+export const viewed = (p: string, id?: string) => { if (!PREVIEW) fetch('/api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p, id }) }).catch(() => {}); };
+export const help = store<{ open: boolean }>('', { open: false });
 const OWN = 'cl.owner', own = () => { try { return localStorage.getItem(OWN); } catch { return null; } }, setOwn = (x: string | null) => { try { if (x) localStorage.setItem(OWN, x); else localStorage.removeItem(OWN); } catch { /* blocked */ } };
 let quiet = false, timer = 0;
 const pushData = () => { if (quiet || PREVIEW || !who.user) return; clearTimeout(timer); timer = window.setTimeout(() => { fetch('/api/me/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bets: bets.get(), pins: pins.get(), views: views.get() }) }).catch(() => {}); }, 600); };
@@ -83,17 +97,18 @@ async function pull() {
   } catch { quiet = false; }
 }
 /** Everything on screen was fetched as someone else, so forget it and ask again. */
-const again = () => { cache.clear(); flying.clear(); for (const f of subs) f(); };
-export async function startMe() { if (PREVIEW) return; bets.on(pushData); pins.on(pushData); views.on(pushData); try { setMe(await (await fetch('/api/me')).json()); } catch { /* offline */ } await pull(); }
+const again = () => { cache.clear(); flying.clear(); for (const f of subs) f(); if (connected) connect(); };
+export async function startMe() { if (PREVIEW) return; refreshSite(); bets.on(pushData); pins.on(pushData); views.on(pushData); try { setMe(await (await fetch('/api/me')).json()); } catch { /* offline */ } await pull(); }
 export async function sign(kind: 'signup' | 'login' | 'password' | 'delete', b: Record<string, string>): Promise<{ error: string; field?: string } | null> {
   let r: Response; try { r = await fetch(`/api/auth/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); } catch { return { error: 'The server is not answering. Try again in a moment' }; }
   const d = await r.json().catch(() => null); if (!r.ok) return { error: d?.error ?? 'Something went wrong', field: d?.field };
   if (d.user) { setMe({ user: d.user }); gate.set({ why: null }); await pull(); again(); }
+  if (kind === 'password') await refreshMe(true);
   if (kind === 'delete') await leave(false);
   return null;
 }
-async function leave(ask = true) { clearTimeout(timer); if (ask) { await fetch('/api/me/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bets: bets.get(), pins: pins.get(), views: views.get() }) }).catch(() => {}); await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {}); } setMe({ user: null }); quiet = true; bets.set([]); pins.set([]); views.set([]); slip.set([]); quiet = false; setOwn(null); await refreshMe(); again(); go('/'); }
-export const logout = () => leave();
+async function leave(ask = true, to = '/') { clearTimeout(timer); if (ask) { await fetch('/api/me/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bets: bets.get(), pins: pins.get(), views: views.get() }) }).catch(() => {}); await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {}); } setMe({ user: null }); quiet = true; bets.set([]); pins.set([]); views.set([]); slip.set([]); quiet = false; setOwn(null); await refreshMe(); again(); go(to); }
+export const logout = (to = '/') => leave(true, to);
 
 /* ---------- static lookups ---------- */
 export interface Team { league: League; abbr: string; city: string; nick: string; name: string; color: string; alt: string; logo: string; conf: string; div: string }
@@ -102,7 +117,11 @@ export let boot: Boot = null!; const T = new Map<string, Team>();
 export const setBoot = (b: Boot) => { boot = b; T.clear(); for (const t of b.teams) T.set(`${t.league}:${t.abbr}`, t); };
 export const team = (l: League, a: string): Team => T.get(`${l}:${a}`) ?? { league: l, abbr: a, city: a, nick: a, name: a, color: '#555b60', alt: '#cccccc', logo: '', conf: '', div: '' };
 export const face = (id: string, big = false) => PREVIEW ? pics.get(id) ?? 'data:,' : `https://a.espncdn.com/combiner/i?img=/i/headshots/${id.slice(0, 3).toLowerCase()}/players/full/${id.slice(4)}.png&w=${big ? '600&h=436' : '350&h=254'}`;
-export const logo = (l: League, t: string, big = false) => PREVIEW ? pics.get(`${l}:${t}`) ?? 'data:,' : big ? team(l, t).logo : team(l, t).logo.replace(/^https:\/\/a\.espncdn\.com\/i\//, 'https://a.espncdn.com/combiner/i?img=/i/') + '&w=100&h=100';
+/** Teams whose usual logo is too dark to see on a dark page. ESPN keeps a light version of each. */
+const DIM = new Set(['NBA:UTA', 'NBA:PHI', 'NFL:LAR', 'NFL:NYG', 'NFL:NYJ', 'NFL:DAL']);
+export const isDark = () => { const { theme } = settings.get(); return theme === 'dark' || theme === 'black' || (theme === 'auto' && !matchMedia('(prefers-color-scheme:light)').matches); };
+const logoUrl = (l: League, t: string) => { const u = team(l, t).logo; return DIM.has(`${l}:${t}`) && isDark() ? u.replace('/500/', '/500-dark/') : u; };
+export const logo = (l: League, t: string, big = false) => PREVIEW ? (isDark() ? pics.get(`${l}:${t}:d`) : null) ?? pics.get(`${l}:${t}`) ?? 'data:,' : big ? logoUrl(l, t) : logoUrl(l, t).replace(/^https:\/\/a\.espncdn\.com\/i\//, 'https://a.espncdn.com/combiner/i?img=/i/') + '&w=100&h=100';
 export const seasonName = (l: League, s: number) => (l === 'NBA' ? `${s - 1}-${String(s).slice(2)}` : String(s));
 
 /* ---------- colour ---------- */

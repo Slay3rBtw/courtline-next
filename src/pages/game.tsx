@@ -11,6 +11,7 @@ import { Poster, starsOf, wxText } from './games.tsx';
 import { propLeg } from './props.tsx';
 import { Factors, FlowTab, QuarterCards } from './more.tsx';
 import { PairView } from './tonight.tsx';
+import { OwnLine } from './gameline.tsx';
 
 export function GamePage({ id }: { id: string }) {
   const { d, err, retry } = useApi(`game/${id}`), [q, set] = useQuery({ tab: '' }), l = id.slice(0, 3) as League;
@@ -26,7 +27,7 @@ export function GamePage({ id }: { id: string }) {
       {g.q && !pre && <div className="tw card" style={{ padding: '4px 0' }}><table><thead><tr><th>By period</th>{g.q.home.map((_: any, i: number) => <th key={i}>{i > 3 ? `OT${i > 4 ? i - 3 : ''}` : i + 1}</th>)}<th>Total</th></tr></thead><tbody>{(['away', 'home'] as const).map((s) => <tr key={s}><td><b>{g[s]}</b></td>{g.q.home.map((_: any, i: number) => <td key={i}>{g.q[s][i] ?? '–'}</td>)}<td><b>{s === 'home' ? g.hs : g.as}</b></td></tr>)}</tbody></table></div>}</section>
     <div className="side"><div className="stack"><section className="card"><div className="tabs" role="tablist" style={{ padding: '0 10px' }}>{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={k === tab} onClick={() => set({ tab: k })}>{n}</button>)}</div>
       {tab === 'box' && <Box d={d} l={l} />}{tab === 'flow' && <FlowTab id={id} l={l} d={d} />}{tab === 'combos' && <div className="pad"><PairView id={id} l={l} /></div>}{tab === 'props' && <GameProps d={d} l={l} />}{tab === 'teams' && <><TeamsTab d={d} l={l} /><QuarterCards l={l} a={g.away} h={g.home} /></>}{tab === 'injuries' && <Roles d={d} l={l} />}{tab === 'history' && <History d={d} l={l} />}{tab === 'closed' && <Closed d={d} l={l} />}</section></div>
-      <aside className="stack"><Lines g={g} c={c} op={op} l={l} pre={pre} d={d} />{l === 'NBA' && g.state === 'post' && d.box && <Factors d={d} />}
+      <aside className="stack"><Lines g={g} c={c} op={op} l={l} pre={pre} d={d} />{pre && <OwnLine d={d} l={l} />}{l === 'NBA' && g.state === 'post' && d.box && <Factors d={d} />}
         <section className="card pad"><h3 style={{ marginBottom: 11 }}>Our projection</h3><div className="kv2"><span>{V.nick}</span><span className="hd" style={{ fontSize: 22 }}>{d.proj.away}</span><span>{H.nick}</span><span className="hd" style={{ fontSize: 22 }}>{d.proj.home}</span><span className="sm">Spread / total</span><span className="sm">{g.home} {spread(d.proj.spread)} / {d.proj.total}</span></div><p className="xs dim" style={{ marginTop: 12 }}>Built from team results only. It does not know about injuries. This season it missed margins by {d.proj.check.ours} points on average. Closing spreads missed by {d.proj.check.market}, so trust the market more.</p></section></aside></div>
   </>;
 }

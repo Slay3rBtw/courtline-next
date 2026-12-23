@@ -11,16 +11,20 @@ export const jobs: Record<string, { last: number | null; next: number | null; ms
 export const loading = { active: false, ready: false, step: '', done: 0, total: 0 };
 export const etDay = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
 
+const runs = new Map<string, () => Promise<void>>();
+/** Starts a job early. Says no when it is already running. */
+export const runNow = (name: string) => { const f = runs.get(name); if (!f || jobs[name].running) return false; f(); return true; };
 /** Runs a job, then schedules the next run once it finishes, so runs never overlap. */
 function every(name: string, ms: () => number, fn: () => Promise<unknown>, delay = 0) {
   const j = (jobs[name] = { last: null, next: Date.now() + delay, ms: 0, error: null, running: false } as (typeof jobs)[string]);
+  let t0: NodeJS.Timeout;
   const run = async () => {
-    const t = Date.now(); j.running = true;
+    clearTimeout(t0); const t = Date.now(); j.running = true;
     try { await fn(); j.error = null; j.last = Date.now(); kvSet(`job:${name}`, j.last); } catch (e) { j.error = (e as Error).message; console.warn(`[${name}]`, j.error); }
-    j.running = false; j.ms = Date.now() - t; const w = ms(); j.next = Date.now() + w; setTimeout(run, w).unref();
+    j.running = false; j.ms = Date.now() - t; const w = ms(); j.next = Date.now() + w; t0 = setTimeout(run, w); t0.unref();
   };
   j.last = kvGet<number>(`job:${name}`);
-  setTimeout(run, delay).unref();
+  t0 = setTimeout(run, delay); t0.unref(); runs.set(name, run);
 }
 /** Time until a job is due, given when it last finished. */
 const due = (name: string, gap: number) => Math.max(0, (kvGet<number>(`job:${name}`) ?? 0) + gap - Date.now());

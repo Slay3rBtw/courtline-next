@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import './browser.ts';
 import { setBoot, type Team } from '../src/lib.ts';
-import { matcher, parse, write } from '../src/filters.tsx';
+import { GRADES, inside, matcher, parse, thirds, write } from '../src/filters.tsx';
+import { letter } from '../src/ui.tsx';
 import { active, GQ, passes, type Extra } from '../src/gamefilters.tsx';
 import { FOE } from '../shared/foe.ts';
 
@@ -35,3 +36,11 @@ test('props table filters', () => {
   assert.equal(t('z5:50~!str:s!tmv:up!cf:c'), true); assert.equal(t('cf:d'), false); assert.equal(t('r.def:~1'), true); assert.equal(t('r.pace:3~'), false); assert.equal(t('l30:0~'), false, 'no sample, no match');
 });
 test('saved links from older versions keep working', () => { assert.deepEqual([...parse('td:1~10!pace:~5!nope:1', 'NBA')], [['r.def', '1~10'], ['r.pace', '~5']]); assert.equal(write(new Map([['l5', '~'], ['l10', '70~']])), 'l10:70~'); });
+test('several choices on one filter add up, and filters still narrow each other', () => {
+  const t = (s: string, s0: number, so: 0 | 1 = 0) => { const x = c({}, so); x.r.gr = { s: s0, fit: null }; return matcher(s, 'NBA')(x); };
+  const g = (n: string) => GRADES.find((x) => x[1] === n)![0];
+  assert.equal(t(`gr:${g('A+')},${g('A')}`, 95), true); assert.equal(t(`gr:${g('A+')},${g('A')}`, 81), true); assert.equal(t(`gr:${g('A+')},${g('A')}`, 80), false); assert.equal(t(`gr:${g('A+')},${g('C')}`, 40), true); assert.equal(t(`gr:${g('A+')}`, 5, 1), true, 'an under wants the opposite');
+  assert.equal(t(`gr:${g('A')}!cf:d`, 85), false); assert.equal(t('cf:d,c', 50), true); assert.equal(inside(0, '~0'), true); assert.equal(inside(3, '~0,2~'), true); assert.equal(inside(1, '~0,2~'), false);
+});
+test('every score has exactly one letter, the same as its badge', () => { for (let s = 0; s <= 100; s++) assert.deepEqual(GRADES.filter((x) => inside(s, x[0])).map((x) => x[1]), [letter(s)]); });
+test('thirds never overlap and cover everything', () => { const a = Array.from({ length: 40 }, (_, i) => 10 + (i % 20)), q = thirds(a, 1, String)!; for (const x of a) assert.equal(q.o.filter((o) => inside(x, o[0])).length, 1); });

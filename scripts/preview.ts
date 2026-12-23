@@ -33,4 +33,6 @@ await fetch(`${base}/api/auth/delete`, { method: 'POST', headers: { ...json, coo
 const pics: Record<string, string> = {}, load = async (k: string, u: string) => { const r = await fetch(u); if (r.ok) pics[k] = Buffer.from(await r.arrayBuffer()).toString('base64'); };
 await pool([...img], 10, (id) => load(id, `https://a.espncdn.com/combiner/i?img=/i/headshots/${id.slice(0, 3).toLowerCase()}/players/full/${id.slice(4)}.png&w=350&h=254`));
 await pool(boot.teams, 10, (t: any) => load(`${t.league}:${t.abbr}`, `https://a.espncdn.com/combiner/i?img=${new URL(t.logo).pathname}&w=300&h=300`));
+// The light versions of the logos that are too dark for a dark page. Same list as in src/lib.ts.
+await pool(['NBA:UTA', 'NBA:PHI', 'NFL:LAR', 'NFL:NYG', 'NFL:NYJ', 'NFL:DAL'], 6, (k) => { const t = boot.teams.find((x: any) => `${x.league}:${x.abbr}` === k); return load(`${k}:d`, `https://a.espncdn.com/combiner/i?img=${new URL(t.logo).pathname.replace('/500/', '/500-dark/')}&w=300&h=300`); });
 writeFileSync(`${out}core.json`, JSON.stringify(core)); writeFileSync(`${out}deep.json`, JSON.stringify(deep)); writeFileSync(`${out}pictures.json`, JSON.stringify(pics));

@@ -5,6 +5,7 @@ import { parseFlow } from './flow.ts';
 import { parseOdds, parseSummary, type PgRow } from './nba.ts';
 import { buildNfl, csv, nflFile, parsePbp, parseSchedule, type NflFlow } from './nfl.ts';
 import { bovadaEvents, bovadaProps, espnProps, findEvent, kambiEvents, kambiProps, type BookResult } from './props.ts';
+import type { GameLadders } from '../shared/gameline.ts';
 import { abbr, normName } from './teams.ts';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/';
@@ -172,6 +173,13 @@ export function putBook(game: string, book: string, r: BookResult, o: { hist?: b
   return changed;
 }
 
+/** A book's spreads and totals for one game. A book that has taken them all down leaves none behind. */
+function putGame(game: string, book: string, x: GameLadders = {}) {
+  const j = JSON.stringify(x), was = db.prepare('SELECT j FROM gl WHERE game=? AND book=?').get(game, book) as { j: string } | undefined;
+  if (j === '{}') db.prepare('DELETE FROM gl WHERE game=? AND book=?').run(game, book); else db.prepare('INSERT OR REPLACE INTO gl VALUES(?,?,?,?)').run(game, book, j, now());
+  return Number((was?.j ?? '{}') !== j);
+}
+
 export async function ingestProps(id: string) {
   const l = id.slice(0, 3) as League;
   const r = await espnProps(l, id.slice(4));
@@ -202,8 +210,8 @@ export async function syncLines(l: League, hours = l === 'NBA' ? 40 : 168) {
     const h = nick.get(g.home)!, a = nick.get(g.away)!;
     const k = findEvent(kv.filter((e) => !e.live), h, a, g.start), b = findEvent(bv, h, a, g.start);
     const jobs: Promise<void>[] = [espnProps(l, g.id.slice(4)).then((r) => { if (r) changed += putBook(g.id, r.book, r.r, { hist: true, alts: true }); })];
-    if (k) jobs.push(kambiProps(l, k.id, resolve).then((r) => { r.unmatched.forEach((x) => miss.add(x)); changed += putBook(g.id, 'Unibet', r, { hist: true, alts: true }); }));
-    if (b) jobs.push(bovadaProps(l, b.link, resolve).then((r) => { r.unmatched.forEach((x) => miss.add(x)); changed += putBook(g.id, 'Bovada', r, { hist: true, alts: true }); }));
+    if (k) jobs.push(kambiProps(l, k.id, resolve, h, a).then((r) => { r.unmatched.forEach((x) => miss.add(x)); changed += putBook(g.id, 'Unibet', r, { hist: true, alts: true }) + putGame(g.id, 'Unibet', r.game); }));
+    if (b) jobs.push(bovadaProps(l, b.link, resolve, h, a).then((r) => { r.unmatched.forEach((x) => miss.add(x)); changed += putBook(g.id, 'Bovada', r, { hist: true, alts: true }) + putGame(g.id, 'Bovada', r.game); }));
     for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') console.warn('[lines]', r.reason?.message);
   });
   kvSet(`unmatched:${l}`, [...miss].filter((x) => !/ - \d[QH]$|Defense\s*$/.test(x)));

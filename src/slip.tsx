@@ -13,7 +13,7 @@ function Stake({ v, on, label }: { v: string; on: (v: string) => void; label: st
   return <div className="stake"><label className="amt"><span>{plain ? s.cur : 'Units'}</span><input inputMode="decimal" autoComplete="off" aria-label={label} value={v} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => on(clean(e.target.value))} /></label><span className="qk">{quick.map((x) => <button key={x} aria-pressed={Number(v) === x} onClick={() => on(String(x))}>{plain ? cash(x) : x}</button>)}</span></div>;
 }
 /** A price box that takes -110 or 1.91 and settles when you leave it. */
-function PriceIn({ v, on, w = 82, ph }: { v: number | null; on: (v: number | null) => void; w?: number; ph?: string }) {
+export function PriceIn({ v, on, w = 82, ph }: { v: number | null; on: (v: number | null) => void; w?: number; ph?: string }) {
   const s = settings.use(), show = v == null ? '' : s.odds === 'dec' ? toDecimal(v)!.toFixed(2) : v > 0 ? `+${v}` : String(v), [t, set] = useState(show); useEffect(() => set(show), [show]);
   return <input className="in" style={{ width: w, height: 32 }} aria-label="Price" autoComplete="off" value={t} placeholder={ph ?? (s.odds === 'dec' ? '1.91' : '-110')} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={() => { const x = parsePrice(t); on(x); if (x == null || x === v) set(x == null ? '' : show); }} />;
 }

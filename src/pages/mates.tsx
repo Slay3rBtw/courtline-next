@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, UserX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { backText, injTag, since } from '../../shared/inj.ts';
 import { marketName, marketsFor, splitKey, statValue, type League } from '../../shared/markets.ts';
@@ -50,25 +50,26 @@ export function FaceRow({ l, id, mk, so }: { l: League; id: string; mk: string; 
 /** Shown for each team before "Show all", regulars first. */
 const FEW = 3;
 /** Who is hurt on both sides, what is wrong, when it was reported and when they are expected back. It fills the height it is given and scrolls past that. */
-export function Hurt({ d, l, mk }: any) {
-  useMinute(); const box = useRef<HTMLDivElement>(null), [room, setRoom] = useState(false), sides = [[d.player.team, d.hurt.me, true], ...(d.opp ? [[d.opp, d.hurt.opp, false]] : [])] as [string, any[], boolean][], n = sides.reduce((a, x) => a + Math.min(FEW, x[1].length), 0), rows = n * 72 + sides.length * 37;
+export function Hurt({ d, l, mk, sans }: any) {
+  useMinute(); const box = useRef<HTMLDivElement>(null), [room, setRoom] = useState(false), sides = [[d.player.team, d.hurt.me, true], ...(d.opp ? [[d.opp, d.hurt.opp, false]] : [])] as [string, any[], boolean][], n = sides.reduce((a, x) => a + Math.min(FEW, x[1].length), 0), rows = n * 72 + Math.min(FEW, d.hurt.me.length) * 34 + sides.length * 37;
   // With space to spare every note is open; otherwise a tap opens one.
   useEffect(() => { const o = new ResizeObserver((e) => setRoom(e[0].contentRect.height > rows + n * 62)); if (box.current) o.observe(box.current); return () => o.disconnect(); }, [rows, n]);
-  return <Card t="Injury report" className="noflip inj" r={<span className="xs dim">ESPN, every 10 minutes</span>}><div className="injl" ref={box} style={{ minHeight: Math.min(rows, 440) }}>{sides.map(([t, a, me]) => <HurtSide key={t} t={t} a={a} me={me} d={d} l={l} mk={mk} room={room} />)}</div>
+  return <Card t="Injury report" className="noflip inj" r={<span className="xs dim">ESPN, every 10 minutes</span>}><div className="injl" ref={box} style={{ minHeight: Math.min(rows, 440) }}>{sides.map(([t, a, me]) => <HurtSide key={t} t={t} a={a} me={me} d={d} l={l} mk={mk} room={room} sans={sans} />)}</div>
     <p className="injf" title={`Reported is when ESPN last wrote about the player, not when the injury happened. Expected back is ESPN's estimate, and teams often change it.${l === 'NFL' ? ' Quarterbacks, backs, receivers, tight ends and kickers only.' : ''}`}>Reported is ESPN's latest update. Return dates are its estimates.</p></Card>;
 }
-function HurtSide({ t, a, me, d, l, mk, room }: any) {
+function HurtSide({ t, a, me, d, l, mk, room, sans }: any) {
   const [all, setAll] = useState(false), T = team(l, t), big = (p: any) => (p.v && (l === 'NBA' ? p.v.min >= 12 : p.v.snapPct >= 25) ? 0 : 1), list = [...a].sort((x, y) => big(x) - big(y)), n = marketName(l, mk).toLowerCase(), last = d.player.name.split(' ').slice(1).join(' ') || d.player.name;
   const f = me ? d.logs.filter((g: any) => g.sn === d.season && g.tm === t) : [], V = (x: any[]) => x.map((g) => statValue(l, g.s, mk)).filter((v): v is number => v != null);
   return <section><div className="row sp injh"><A to={tLink(l, t)} className="row"><Logo l={l} t={t} s={20} /><b>{T.nick}</b></A>{a.length > FEW ? <button className="u xs mut" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${a.length}`}</button> : <span className="xs dim">{a.length ? `${a.length} listed` : 'nobody listed'}</span>}</div>
-    {(all ? list : list.slice(0, FEW)).map((p: any) => { const i = d.mates.findIndex((m: any) => m.id === p.id), wo = i < 0 ? [] : V(f.filter((g: any) => g.out.includes(i))), wi = i < 0 ? [] : V(f.filter((g: any) => !g.out.includes(i) && !g.na.includes(i))), gap = wo.length >= 3 && wi.length >= 3 && p.id !== d.player.id && injTag(p.inj)?.t !== 'P' ? mean(wo)! - mean(wi)! : null; return <HurtRow key={p.id} p={p} l={l} mk={mk} room={room} gap={gap == null ? null : { by: gap, text: <>Without {p.name.split(' ').at(-1)}, {last} averages <b>{num(mean(wo))}</b> {n} in {wo.length} games.</> }} />; })}</section>;
+    {(all ? list : list.slice(0, FEW)).map((p: any) => { const i = d.mates.findIndex((m: any) => m.id === p.id), wo = i < 0 ? [] : V(f.filter((g: any) => g.out.includes(i))), wi = i < 0 ? [] : V(f.filter((g: any) => !g.out.includes(i) && !g.na.includes(i))), gap = wo.length >= 3 && wi.length >= 3 && p.id !== d.player.id && injTag(p.inj)?.t !== 'P' ? mean(wo)! - mean(wi)! : null; return <HurtRow key={p.id} w={!me || p.id === d.player.id ? null : i < 0 ? { n: 0 } : sans(i)} p={p} l={l} mk={mk} room={room} gap={gap == null ? null : { by: gap, text: <>Without {p.name.split(' ').at(-1)}, {last} averages <b>{num(mean(wo))}</b> {n} in {wo.length} games.</> }} />; })}</section>;
 }
-function HurtRow({ p, l, mk, room, gap }: any) {
+function HurtRow({ p, l, mk, room, gap, w }: any) {
   const [on, set] = useState<boolean | null>(null), open = on ?? room, b = backText(l, p.inj), at = p.inj.date ? Date.parse(p.inj.date) : NaN, more = !!(p.inj.note || p.more || gap);
   return <article className="hurt"><A to={pLink(p.id, mk)}><Face id={p.id} name={p.name} s={34} /></A>
     <div className="hb1"><div className="row" style={{ gap: 7 }}><A to={pLink(p.id, mk)} className="b el">{p.name}</A><Inj i={p.inj} /><span className="xs dim">{p.pos}</span></div>
       <div className="sm el">{p.inj.part || 'Injury not given'}</div>
       <div className="xs mut"><span className={b?.soon ? 'good' : ''} title={p.inj.back ? `ESPN's date: ${p.inj.back.slice(0, 10)}` : ''}>{b ? (b.t === 'Not this season' ? 'Out for the season' : `Back ${b.t}`) : 'No return date'}</span><span className="dim"> · {Number.isNaN(at) ? 'no report date' : <time dateTime={p.inj.date} title={new Date(at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}>reported {since(at)}</time>}</span></div>
-      {open && <div className="hn sm mut">{p.inj.note ?? p.more}{on && p.inj.note && p.more ? ` ${p.more}` : ''}{gap && <p>{gap.text}</p>}</div>}</div>
+      {open && <div className="hn sm mut">{p.inj.note ?? p.more}{on && p.inj.note && p.more ? ` ${p.more}` : ''}{gap && <p>{gap.text}</p>}</div>}
+      {w && <button className="wob" aria-pressed={!!w.on} disabled={!w.on && !w.n} title={w.on ? 'Tap to count every game again' : w.n ? `Show only the games ${p.name} missed` : 'No games to show without this player'} onClick={w.flip}>{w.on ? <Check size={13} strokeWidth={3} /> : <UserX size={13} />}Without {p.name.split(' ').slice(1).join(' ') || p.name}<span>{w.n ? `${w.n} ${w.n === 1 ? 'game' : 'games'}` : 'no games'}</span></button>}</div>
     <div className="hr1">{gap && <b className={`sm ${gap.by >= 0 ? 'good' : 'bad'}`} title="Change in this stat's average in games this teammate missed">{sgn(gap.by)}</b>}{more && <button aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the report on ${p.name}`} onClick={() => set(!open)}><ChevronDown size={16} /></button>}</div></article>;
 }

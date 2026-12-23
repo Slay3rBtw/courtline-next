@@ -81,7 +81,8 @@ export const Def = ({ d, l }: { d: [number, number | null] | null; l: League }) 
 /** League rank where 1 is best. */
 export const Rk = ({ n, of }: { n: number | undefined; of: number }) => (n ? <span className="rk noflip" style={tint((1 - ((n - 1) / (of - 1)) * 2) * 0.9)}>{n}</span> : <span className="dim">–</span>);
 /** Letter for a matchup score. 100 is the friendliest matchup for the side being looked at. */
-export const letter = (s: number) => (['F', 'D', 'D+', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A', 'A+'] as const)[[12, 22, 30, 37, 45, 53, 60, 67, 74, 81, 89].filter((x) => s >= x).length];
+export const LETTERS = ['F', 'D', 'D+', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A', 'A+'] as const, CUTS = [12, 22, 30, 37, 45, 53, 60, 67, 74, 81, 89];
+export const letter = (s: number) => LETTERS[CUTS.filter((x) => s >= x).length];
 /* C is an ordinary matchup, so it stays neutral and only the good and bad ones carry colour. */
 const gcol = (s: number) => (s >= 74 ? '#2ed188' : s >= 53 ? '#9be3bd' : s >= 30 ? '#cdd6e6' : s >= 12 ? '#ffb08a' : '#ff8086');
 export function Grade({ g, side = 'over', opp, big }: { g: any; side?: 'over' | 'under'; opp?: string | null; big?: boolean }) {

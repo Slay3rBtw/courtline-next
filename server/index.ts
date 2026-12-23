@@ -26,4 +26,4 @@ app.use((e: Error, _r: express.Request, w: express.Response, _n: express.NextFun
 // Rebuild the heavy tables as soon as data changes, so no visitor waits for them.
 let warm: NodeJS.Timeout | undefined;
 onChange(() => { clearTimeout(warm); warm = setTimeout(() => { trends('NBA'); setImmediate(() => trends('NFL')); }, 250); });
-app.listen(port, process.env.HOST || '0.0.0.0', (err?: Error) => { if (err) { console.error(err.message); process.exit(1); } console.log(`CourtLine on http://localhost:${port}`); start().catch((e) => { console.error(e); process.exit(1); }); });
+app.listen(port, process.env.HOST || '0.0.0.0', (err?: Error) => { if (err) { console.error(err.message); process.exit(1); } console.log(`CourtLine PRO on http://localhost:${port}`); start().catch((e) => { console.error(e); process.exit(1); }); });
