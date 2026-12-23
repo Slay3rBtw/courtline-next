@@ -42,6 +42,8 @@ If someone's Google email already has an account here, they log in with that acc
 
 Use any host that runs a Docker container with a **persistent disk**, such as Render, Railway or Fly.io. Mount the disk at `/data`. Give it 1 GB of memory. On a host without a disk (plain Cloud Run, for example) it still works, but it downloads everything again after each restart.
 
+On a plain Ubuntu server, such as Oracle Cloud's free one, copy this folder there and run `sudo SITE=name.duckdns.org DUCK_TOKEN=your-token bash deploy/install.sh`. It sets up Node, https, automatic restarts and a daily backup on the same disk. Run it again from a newer copy to update. Leave out `DUCK_TOKEN` if the address is not from DuckDNS. Ports 80 and 443 must be open in the host's own firewall page too.
+
 Run one copy only. The data lives in one SQLite file, and one process keeps it fresh.
 
 ## The one rule

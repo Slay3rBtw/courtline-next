@@ -8,6 +8,8 @@ import { start } from './jobs.ts';
 import { onChange } from './store.ts';
 
 const app = express(), port = Number(process.env.PORT || 3000), prod = process.env.NODE_ENV === 'production';
+// Behind a proxy on this machine, count visitors by their own address and not the proxy's.
+app.set('trust proxy', 'loopback');
 app.disable('x-powered-by');
 app.use((_r, w, n) => { w.setHeader('X-Content-Type-Options', 'nosniff'); w.setHeader('Referrer-Policy', 'same-origin'); n(); });
 app.use(compression());
