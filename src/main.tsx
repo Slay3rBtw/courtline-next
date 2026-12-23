@@ -1,7 +1,5 @@
-import '@fontsource-variable/inter';
-import '@fontsource/barlow-condensed/500.css';
-import '@fontsource/barlow-condensed/700.css';
-import '@fontsource/barlow-condensed/800.css';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/archivo/wdth.css';
 import './styles.css';
 import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';

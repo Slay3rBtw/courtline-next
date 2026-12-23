@@ -1,7 +1,7 @@
-import { Activity, ArrowLeftRight, BarChart3, CalendarDays, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, PanelLeftClose, PanelLeftOpen, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { Activity, ArrowLeftRight, BarChart3, CalendarDays, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { League } from '../shared/markets.ts';
-import { boot, connect, get, go, loadPreview, PREVIEW, spread, taken, setBoot, settings, slip, team, time, ui, useApi, useMedia, usePath, type Boot } from './lib.ts';
+import { boot, connect, get, go, loadPreview, PREVIEW, spread, taken, setBoot, settings, slip, team, time, ui, useApi, usePath, type Boot } from './lib.ts';
 import { A, Face, Fail, gLink, Inj, Load, Logo, pLink, tip, TipLayer, tLink } from './ui.tsx';
 import { Slip } from './slip.tsx';
 import { Games } from './pages/games.tsx';
@@ -19,9 +19,9 @@ import { Compare, Explore, Power, Refs } from './pages/research.tsx';
 
 type Item = readonly [path: string, name: string, icon: typeof Activity];
 const GROUPS: readonly (readonly [string, readonly Item[]])[] = [
-  ['Upcoming', [['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
+  ['Today', [['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
   ['Research', [['leaders', 'Players', Users], ['compare', 'Compare', Scale], ['explore', 'Explorer', ScatterChart], ['teams', 'Teams', BarChart3], ['power', 'Power ratings', TrendingUp], ['defense', 'Defense', Shield], ['refs', 'Officials', UserCheck], ['injuries', 'Injuries', HeartPulse]]],
-  ['Yours', [['bets', 'My bets', ListChecks], ['model', 'What works', Activity]]],
+  ['My bets', [['bets', 'My bets', ListChecks], ['model', 'What works', Activity]]],
 ];
 const NAV = GROUPS.flatMap((g) => [...g[1]]);
 export const lgPath = (l: League, p: string) => `/${l.toLowerCase()}${p ? `/${p}` : ''}`;
@@ -32,25 +32,24 @@ export function App() {
   useEffect(() => { if (!boot) load(); }, []);
   useEffect(() => { const f = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(t.tagName))) { e.preventDefault(); setFind(true); } if (e.key === 'Escape') { setFind(false); setMenu(false); ui.set({ open: false }); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   useEffect(() => {
-    const e = document.documentElement, m = matchMedia('(prefers-color-scheme:light)'), f = () => { if (st.theme === 'light' || (st.theme === 'auto' && m.matches)) e.dataset.theme = 'light'; else delete e.dataset.theme; };
+    const e = document.documentElement, m = matchMedia('(prefers-color-scheme:light)'), f = () => { if (st.theme === 'light' || (st.theme === 'auto' && m.matches)) e.dataset.theme = 'light'; else if (st.theme === 'black') e.dataset.theme = 'black'; else delete e.dataset.theme; };
     if (st.cb) e.dataset.cb = '1'; else delete e.dataset.cb; f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f);
   }, [st.theme, st.cb]);
   useEffect(() => { if (PREVIEW) scrollTo(0, 0); setFind(false); setMenu(false); tip(null); }, [path]);
   const seg = path.split('?')[0].split('/').filter(Boolean), sport = /^nfl$/i.test(seg[0] ?? '') || /^nfl$/i.test(seg[1] ?? '') ? 'NFL' : /^nba$/i.test(seg[0] ?? '') || /^nba$/i.test(seg[1] ?? '') ? 'NBA' : null, l: League = (sport as League) ?? st.league;
   useEffect(() => { if (sport && sport !== st.league) settings.set((s) => ({ ...s, league: sport as League })); }, [sport]);
   const page = seg[0]?.length === 3 && sport ? seg[1] ?? '' : seg[0] ?? '', here = page === 'game' ? '' : page === 'player' ? 'props' : page === 'team' ? 'teams' : page;
-  const room = useMedia('(min-width:1241px)'), wide = st.rail && room;
-  useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'thin'; }, [wide]);
-  const dark = st.theme === 'dark' || (st.theme === 'auto' && !matchMedia('(prefers-color-scheme:light)').matches);
+  const group = GROUPS.find((g) => g[1].some((x) => x[0] === here)) ?? null, to = (k: string) => (k === 'bets' ? '/bets' : lgPath(l, k)), live = useApi(ready ? `slate/${l}?d=` : null).d?.games.some((g: any) => g.state === 'in');
+  const dark = st.theme === 'dark' || st.theme === 'black' || (st.theme === 'auto' && !matchMedia('(prefers-color-scheme:light)').matches);
   useEffect(() => { document.title = `${NAV.find((n) => n[0] === here)?.[1] ?? 'CourtLine'} · ${l} · CourtLine`; }, [here, l]);
+  const flip = () => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }));
   return <>
-    <aside className="rail"><A to={lgPath(l, '')} className="mark" aria-label="CourtLine home"><Mark /><b>CourtLine</b></A>
-      <nav aria-label="Main">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} title={wide ? undefined : n} aria-label={n} aria-current={here === k ? 'page' : undefined}><I size={18} strokeWidth={1.9} /><span>{n}</span></A>)}</Fragment>)}</nav>
-      <div className="end"><button title={dark ? 'Light theme' : 'Dark theme'} aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={() => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }))}>{dark ? <Sun size={18} /> : <Moon size={18} />}<span>{dark ? 'Light theme' : 'Dark theme'}</span></button><A to="/settings" title="Settings" aria-label="Settings" aria-current={page === 'settings' ? 'page' : undefined}><Settings2 size={18} /><span>Settings</span></A>{room && <button title={wide ? 'Shrink menu' : 'Widen menu'} aria-label={wide ? 'Shrink menu' : 'Widen menu'} onClick={() => settings.set((s) => ({ ...s, rail: !wide }))}>{wide ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}<span>Shrink menu</span></button>}</div></aside>
-    <header className="top"><div className="l"><A to={lgPath(l, '')} className="hide-d" aria-label="CourtLine home"><Mark /></A>
-      <div className="lg" role="group" aria-label="League">{(['NBA', 'NFL'] as League[]).map((x) => <button key={x} aria-pressed={x === l} onClick={() => { settings.set((s) => ({ ...s, league: x })); const k = NAV.some((n) => n[0] === here) ? here : ''; go(k === 'bets' ? '/bets' : lgPath(x, k)); }}>{x}</button>)}</div></div>
-      {ready && <Ticker l={l} at={page === 'game' ? `${seg[1]?.toUpperCase()}:${seg[2]}` : ''} />}
-      <div className="e"><button className="find" onClick={() => setFind(true)} aria-label="Search players and teams"><Search size={16} /><span>Search</span><kbd>/</kbd></button><button className="slipb" onClick={() => ui.set({ open: !U.open })}>Slip{S.length > 0 && ` · ${S.length}`}</button><button className="ic hide-d" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button></div></header>
+    <header className="top"><A to={lgPath(l, '')} className="brand" aria-label="CourtLine home"><Mark /><span className="hide-m">CourtLine</span></A>
+      <div className="lg" role="group" aria-label="League">{(['NBA', 'NFL'] as League[]).map((x) => <button key={x} aria-pressed={x === l} onClick={() => { settings.set((s) => ({ ...s, league: x })); const k = NAV.some((n) => n[0] === here) ? here : ''; go(k === 'bets' ? '/bets' : lgPath(x, k)); }}>{x}</button>)}</div>
+      <nav className="main hide-m" aria-label="Main">{GROUPS.map((g) => <A key={g[0]} to={to(g[1][0][0])} aria-current={group === g ? 'true' : undefined}>{g[0]}</A>)}</nav>
+      <div className="e"><button className="find" onClick={() => setFind(true)} aria-label="Search players and teams"><Search size={17} /><span>Search</span><kbd>/</kbd></button><button className="ic hide-m" title={dark ? 'Light theme' : 'Dark theme'} aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={flip}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button><A to="/settings" className="ic hide-m" title="Settings" aria-label="Settings"><Settings2 size={18} /></A><button className="slipb" onClick={() => ui.set({ open: !U.open })}>Slip{S.length > 0 && ` · ${S.length}`}</button><button className="ic hide-d" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button></div></header>
+    {group && <nav className="sub hide-m" aria-label={group[0]}>{group[1].map(([k, n, I]) => <A key={k} to={to(k)} aria-current={here === k ? 'page' : undefined}><I size={16} strokeWidth={2} />{n}</A>)}</nav>}
+    {ready && live && page !== '' && <Ticker l={l} at={page === 'game' ? `${seg[1]?.toUpperCase()}:${seg[2]}` : ''} />}
     {PREVIEW && ready && <p className="snap">Preview of the real site, frozen at {new Date(taken).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Scores and prices update by themselves once it is running.</p>}
     {!PREVIEW && ready && page !== 'status' && <Filling />}
     <main key={err ? 'e' : 'm'}>{err ? <Fail e={err} retry={load} /> : setup ? <Setup done={load} /> : !ready ? <Load h={180} n={3} /> : <Page page={page} seg={seg} l={l} />}</main>
@@ -58,7 +57,7 @@ export function App() {
     <nav className="tabbar" aria-label="Main">{([['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['trends', 'Trends', Flame], ['bets', 'My bets', ListChecks]] as const).map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={20} />{n}</A>)}<button onClick={() => ui.set({ open: true })}><span className="bk" style={{ height: 20, minWidth: 26, fontSize: 13, background: S.length ? 'var(--btn)' : undefined, color: S.length ? 'var(--btnk)' : undefined }}>{S.length}</span>Slip</button></nav>
     {ready && U.open && <Slip />}
     {ready && find && <Find close={() => setFind(false)} l={l} />}
-    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div><nav className="sheetnav" aria-label="All pages">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={18} />{n}</A>)}</Fragment>)}<span className="gp">Site</span><A to="/settings"><Settings2 size={18} />Settings</A><A to="/status"><Activity size={18} />Data status</A></nav><button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={() => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }))}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
+    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div><nav className="sheetnav" aria-label="All pages">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={18} />{n}</A>)}</Fragment>)}<span className="gp">Site</span><A to="/settings"><Settings2 size={18} />Settings</A><A to="/status"><Activity size={18} />Data status</A></nav><button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={flip}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
     <TipLayer />
   </>;
 }
@@ -93,7 +92,7 @@ function Filling() {
   return x?.active && x.total > 20 ? <p className="snap" role="status">Still downloading history, so some hit rates cover fewer games for now. {progress(x)}.</p> : null;
 }
 const Mark = () => <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden style={{ display: 'block' }}><path d="M2 17h28" stroke="var(--ink)" strokeWidth="2.6" /><rect x="5" y="5" width="5.4" height="10" fill="var(--hit)" /><rect x="13.3" y="19" width="5.4" height="9" fill="var(--miss)" /><rect x="21.6" y="9" width="5.4" height="6" fill="var(--hit)" /></svg>;
-/** Today's games along the top of every page: scores when live, the spread before that. */
+/** Scores along the top of every page while games are being played. */
 function Ticker({ l, at }: { l: League; at: string }) {
   const { d } = useApi(`slate/${l}?d=`), a = [...(d?.games ?? [])].sort((x: any, y: any) => Number(y.state === 'in') - Number(x.state === 'in') || Number(x.state === 'post') - Number(y.state === 'post') || x.start - y.start);
   return <nav className="tick hide-m" aria-label="Today's games">{a.map((g: any) => { const c = g.odds?.close, S = (s: 'away' | 'home') => (g.state === 'pre' ? (c?.spread == null ? '' : s === 'home' ? (c.spread <= 0 ? spread(c.spread) : '') : c.spread > 0 ? spread(-c.spread) : '') : s === 'home' ? g.hs : g.as); return <A key={g.id} to={gLink(g.id)} style={at === g.id ? { background: 'var(--sf3)' } : undefined}><span className="st"><span className={`el ${g.state === 'in' ? 'on' : ''}`}>{g.state === 'pre' ? (l === 'NFL' ? `${new Date(g.start).toLocaleDateString([], { weekday: 'short' })} ${time(g.start)}` : time(g.start)) : g.detail}</span>{g.state === 'pre' && c?.total != null && <span>{c.total}</span>}</span>{(['away', 'home'] as const).map((s) => [<Logo key={s + 1} l={l} t={g[s]} s={15} />, <b key={s + 2}>{g[s]}</b>, <span key={s + 3} className={g.state === 'pre' ? 'mut' : 'b'}>{S(s)}</span>])}</A>; })}</nav>;

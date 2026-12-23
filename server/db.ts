@@ -28,6 +28,11 @@ export const kvGet = <T>(k: string): T | null => {
   return r ? (JSON.parse(r.v) as T) : null;
 };
 export const kvSet = (k: string, v: unknown) => db.prepare('INSERT OR REPLACE INTO kv VALUES(?,?,?)').run(k, JSON.stringify(v), Date.now());
+// Versions before 1.1 read Bovada's made-threes line as points. Drop what was stored; the next refresh fills it in again.
+if (!kvGet('fix.bovadaThrees')) {
+  db.exec("DELETE FROM lines WHERE book='Bovada' AND market LIKE '%pts'; DELETE FROM hist WHERE book='Bovada' AND market LIKE '%pts'; DELETE FROM alts WHERE book='Bovada'");
+  kvSet('fix.bovadaThrees', 1);
+}
 export function tx<T>(fn: () => T): T {
   db.exec('BEGIN');
   try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }

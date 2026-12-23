@@ -16,6 +16,13 @@ export function Face({ id, name, s = 34 }: { id: string; name: string; s?: numbe
   return <span className="face" style={{ width: s, height: s, fontSize: s * 0.38 }} aria-hidden>{bad ? name.split(' ').map((x) => x[0]).slice(0, 2).join('') : <img src={face(id)} alt="" loading="lazy" onError={() => set(true)} />}</span>;
 }
 export const Logo = ({ l, t, s = 24 }: { l: League; t: string; s?: number }) => { const x = team(l, t); return x.logo ? <img className="tl" src={logo(l, t)} width={s} height={s} alt="" loading="lazy" /> : null; };
+/** The player's photo with no background, for team-coloured panels. Falls back to nothing when there is no photo. */
+export function Cut({ id, w, h }: { id: string; w?: number; h?: number }) {
+  const [bad, set] = useState(false); useEffect(() => set(false), [id]);
+  return <img className="cut" src={bad ? 'data:,' : face(id, true)} alt="" style={{ width: w, height: h, visibility: bad ? 'hidden' : undefined }} onError={() => set(true)} />;
+}
+/** A share of 100 as a ring, with the number in the middle. */
+export const Ring = ({ v, s = 92, c, children }: { v: number | null; s?: number; c?: string; children: ReactNode }) => { const r = s / 2 - 6, L = 2 * Math.PI * r; return <span className="ring" style={{ width: s, height: s }}><svg width={s} height={s} aria-hidden><circle cx={s / 2} cy={s / 2} r={r} fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="8" />{v != null && v > 0 && <circle cx={s / 2} cy={s / 2} r={r} fill="none" stroke={c ?? 'var(--ac)'} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${Math.max(0.1, v * L - (v >= 1 ? 0 : 4))} ${L}`} transform={`rotate(-90 ${s / 2} ${s / 2})`} />}</svg><div>{children}</div></span>; };
 export const Ghost = ({ l, t, style }: { l: League; t: string; style: React.CSSProperties }) => <img className="ghost" src={logo(l, t, true)} alt="" style={style} />;
 
 /** A face ringed in the team colour with the team badge on it. */
@@ -50,7 +57,7 @@ export function Price({ leg, show = 'price' }: { leg: Leg; show?: 'price' | 'lin
   </button>;
 }
 /** Diverging tint: the hit colour above zero, the miss colour below it, neutral at zero. x runs from -1 to 1. */
-export const tint = (x: number | null): React.CSSProperties => (x == null || Math.abs(x) < 0.04 ? {} : { background: `color-mix(in srgb, var(--${x > 0 ? 'over' : 'under'}) ${Math.round(Math.min(1, Math.abs(x)) * 62)}%, transparent)` });
+export const tint = (x: number | null): React.CSSProperties => (x == null || Math.abs(x) < 0.04 ? {} : { background: `color-mix(in srgb, var(--${x > 0 ? 'over' : 'under'}) ${Math.round(Math.min(1, Math.abs(x)) * 58)}%, var(--sf2))` });
 export function Hit({ h, side = 'over', n = true }: { h: [number, number, number] | null; side?: 'over' | 'under'; n?: boolean }) {
   if (!h || !h[2]) return <span className="dim">–</span>;
   const x = side === 'over' ? h[0] : h[1], p = x / h[2], lean = (h[0] - h[1]) / h[2];
@@ -62,13 +69,14 @@ export const Def = ({ d, l }: { d: [number, number | null] | null; l: League }) 
 export const Rk = ({ n, of }: { n: number | undefined; of: number }) => (n ? <span className="rk noflip" style={tint((1 - ((n - 1) / (of - 1)) * 2) * 0.9)}>{n}</span> : <span className="dim">–</span>);
 /** Letter for a matchup score. 100 is the friendliest matchup for the side being looked at. */
 export const letter = (s: number) => (['F', 'D', 'D+', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A', 'A+'] as const)[[12, 22, 30, 37, 45, 53, 60, 67, 74, 81, 89].filter((x) => s >= x).length];
-const gcol = (s: number) => (s >= 74 ? '#2fce76' : s >= 60 ? '#9bcf4a' : s >= 45 ? '#e8c03c' : s >= 30 ? '#f0953f' : '#f0686b');
+/* C is an ordinary matchup, so it stays neutral and only the good and bad ones carry colour. */
+const gcol = (s: number) => (s >= 74 ? '#2ed188' : s >= 53 ? '#9be3bd' : s >= 30 ? '#cdd6e6' : s >= 12 ? '#ffb08a' : '#ff8086');
 export function Grade({ g, side = 'over', opp, big }: { g: any; side?: 'over' | 'under'; opp?: string | null; big?: boolean }) {
   if (!g) return <span className="dim">–</span>;
   const f = (x: number | null) => (x == null ? null : side === 'over' ? x : 100 - x), s = f(g.s)!, R: [string, number | null][] = [['Allowed to this position', f(g.pos)], ['Team defense on this stat', f(g.team)], ['Pace', f(g.pace)], ['Where they shoot or get the ball', f(g.fit)]];
-  return <span className="gd" style={{ '--gc': gcol(s), ...(big ? { fontSize: 25, height: 38, minWidth: 48, borderRadius: 8 } : {}) } as React.CSSProperties} aria-label={`Matchup grade ${letter(s)}`} onPointerMove={(e) => tip(e, <><b>{letter(s)} matchup for the {side}{opp ? ` vs ${opp}` : ''}</b>{R.filter((x) => x[1] != null).map(([n, v]) => <KV key={n} k={n} v={`${v}/100`} />)}<p className="xs dim" style={{ marginTop: 6 }}>Describes the opponent only. It ignores the price.</p></>)} onPointerLeave={() => tip(null)}>{letter(s)}</span>;
+  return <span className="gd" style={{ '--gc': gcol(s), ...(big ? { fontSize: 27, height: 54, minWidth: 62, borderRadius: 15 } : {}) } as React.CSSProperties} aria-label={`Matchup grade ${letter(s)}`} onPointerMove={(e) => tip(e, <><b>{letter(s)} matchup for the {side}{opp ? ` vs ${opp}` : ''}</b>{R.filter((x) => x[1] != null).map(([n, v]) => <KV key={n} k={n} v={`${v}/100`} />)}<p className="xs dim" style={{ marginTop: 6 }}>Describes the opponent only. It ignores the price.</p></>)} onPointerLeave={() => tip(null)}>{letter(s)}</span>;
 }
-/** Board cells: the heat fills the whole cell. */
+/** Board cells: a coloured tile, with the gap around it drawn by the style sheet. */
 export const HitTd = ({ h, side, n }: { h: [number, number, number] | null; side: 'over' | 'under'; n?: boolean }) => { if (!h?.[2]) return <td className="ht dim">–</td>; const x = side === 'over' ? h[0] : h[1], p = x / h[2]; return <td className="ht noflip" style={tint(h[2] < 3 ? 0 : (p - 0.5) * 2)}>{Math.round(100 * p)}%{n && <small>{x}/{h[2]}</small>}</td>; };
 export const RankTd = ({ r, n, side, title, inv }: { r: number | null | undefined; n: number; side: 'over' | 'under'; title?: string; inv?: boolean }) => (r == null ? <td className="ht dim">–</td> : <td className="ht noflip" title={title} style={tint((((r - 1) / (n - 1)) * 2 - 1) * ((side === 'over') !== !!inv ? 1 : -1))}>{r}</td>);
 export function Inj({ i }: { i: { status: string; part?: string | null; note?: string | null } | null }) { return i ? <span className={`tag ${/out|reserve|suspen|doubt/i.test(i.status) ? 'out' : ''}`} title={i.note ?? i.part ?? ''}>{i.status === 'Injured Reserve' ? 'IR' : i.status}</span> : null; }

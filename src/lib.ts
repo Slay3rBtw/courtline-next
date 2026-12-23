@@ -44,8 +44,8 @@ function store<T>(key: string, init: T) {
   addEventListener('storage', (e) => { if (e.key === key && e.newValue) { v = JSON.parse(e.newValue); f.forEach((x) => x()); } });
   return { get: () => v, set, use: () => useSyncExternalStore((c) => { f.add(c); return () => f.delete(c); }, () => v) };
 }
-export interface Settings { theme: 'auto' | 'light' | 'dark'; odds: 'us' | 'dec'; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; rail: boolean; v: number }
-export const settings = store<Settings>('cl.settings2', { theme: 'dark', odds: 'us', unit: 10, cur: '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', rail: true, v: 2 });
+export interface Settings { theme: 'auto' | 'light' | 'dark' | 'black'; odds: 'us' | 'dec'; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; view: 'table' | 'cards'; v: number }
+export const settings = store<Settings>('cl.settings2', { theme: 'dark', odds: 'us', unit: 10, cur: '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', view: 'table', v: 2 });
 export const views = store<{ l: League; n: string; q: Record<string, string> }[]>('cl.views', []);
 export const slip = store<Leg[]>('cl.slip', []);
 export const bets = store<Bet[]>('cl.bets', []);
@@ -60,7 +60,7 @@ export interface Boot { ready: boolean; teams: Team[]; players: [string, string,
 export let boot: Boot = null!; const T = new Map<string, Team>();
 export const setBoot = (b: Boot) => { boot = b; T.clear(); for (const t of b.teams) T.set(`${t.league}:${t.abbr}`, t); };
 export const team = (l: League, a: string): Team => T.get(`${l}:${a}`) ?? { league: l, abbr: a, city: a, nick: a, name: a, color: '#555b60', alt: '#cccccc', logo: '', conf: '', div: '' };
-export const face = (id: string) => PREVIEW ? pics.get(id) ?? 'data:,' : `https://a.espncdn.com/combiner/i?img=/i/headshots/${id.slice(0, 3).toLowerCase()}/players/full/${id.slice(4)}.png&w=350&h=254`;
+export const face = (id: string, big = false) => PREVIEW ? pics.get(id) ?? 'data:,' : `https://a.espncdn.com/combiner/i?img=/i/headshots/${id.slice(0, 3).toLowerCase()}/players/full/${id.slice(4)}.png&w=${big ? '600&h=436' : '350&h=254'}`;
 export const logo = (l: League, t: string, big = false) => PREVIEW ? pics.get(`${l}:${t}`) ?? 'data:,' : big ? team(l, t).logo : team(l, t).logo.replace(/^https:\/\/a\.espncdn\.com\/i\//, 'https://a.espncdn.com/combiner/i?img=/i/') + '&w=100&h=100';
 export const seasonName = (l: League, s: number) => (l === 'NBA' ? `${s - 1}-${String(s).slice(2)}` : String(s));
 

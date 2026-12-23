@@ -86,10 +86,12 @@ export function marketFromLabel(l: League, raw: string): string | null {
   const has = (w: RegExp) => w.test(s);
   let m: string | null = null;
   if (l === 'NBA') {
-    const p = has(/point(?!.?er|.?field)|\bpts\b/), r = has(/rebound|\breb/), a = has(/assist|\bast\b/), st = has(/steal/), b = has(/block/), t = has(/3-?point|three|3pt/);
+    // "Made 3 Points Shots" is threes, not points.
+    s = s.replace(/\b(3|three)[ -]?(points?|pointers?|pts?)\b( shots?| field goals?)?/g, 'threes');
+    const p = has(/point(?!.?er|.?field)|\bpts\b/), r = has(/rebound|\breb/), a = has(/assist|\bast\b/), st = has(/steal/), b = has(/block/), t = has(/three/);
     if (has(/double.?double/)) m = 'dd'; else if (has(/triple.?double/)) m = 'td';
     else if (has(/attempt|free throw|offensive|defensive|turnover|most|first|leader|race|odd|team/)) m = null;
-    else if (t && !r && !a) m = 'tpm';
+    else if (t) m = p || r || a ? null : 'tpm';
     else if (p && r && a) m = 'pra'; else if (p && r) m = 'pr'; else if (p && a) m = 'pa'; else if (r && a) m = 'ra';
     else if (st && b) m = 'sb'; else if (st) m = 'stl'; else if (b) m = 'blk'; else if (p) m = 'pts'; else if (r) m = 'reb'; else if (a) m = 'ast';
   } else {
