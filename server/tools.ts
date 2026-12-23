@@ -1,6 +1,7 @@
 /** The analysis tools: a tester for the reader's own rules, alternate lines, role changes, and who gains when a regular is out. */
 import { statValue, type League } from '../shared/markets.ts';
 import { implied, toDecimal } from '../shared/odds.ts';
+import type { Rung } from '../shared/quote.ts';
 import { cardP, hits, outNow, restMap, usage } from './analytics.ts';
 import { db } from './db.ts';
 import { trained } from './model.ts';
@@ -50,7 +51,7 @@ const altRows = (l: League) => cached(`board:alt:${l}`, () => {
   const out: { g: string; p: string; m: string; line: number; b: [string, number][] }[] = [], ok = new Map(upcomingGames(l).map((g) => [g.id, g]));
   for (const r of db.prepare('SELECT game,player,book,j FROM alts').all() as any[]) {
     const g = ok.get(r.game), p = players.get(r.player); if (!g || !p?.roster || (p.team !== g.home && p.team !== g.away)) continue;
-    for (const [m, a] of Object.entries<[number, number][]>(JSON.parse(r.j))) for (const [line, price] of a) out.push({ g: r.game, p: r.player, m, line, b: [[r.book, price]] });
+    for (const [m, a] of Object.entries<Rung[]>(JSON.parse(r.j))) for (const [line, price] of a) if (price != null) out.push({ g: r.game, p: r.player, m, line, b: [[r.book, price]] });
   }
   const M = new Map<string, (typeof out)[number]>(); for (const x of out) { const k = `${x.g}|${x.p}|${x.m}|${x.line}`, y = M.get(k); if (y) y.b.push(...x.b); else M.set(k, x); }
   return [...M.values()];

@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { marketName, statValue, type League } from '../../shared/markets.ts';
 import { boot, day, mean, num, pct, seasonName, sgn, team, useApi } from '../lib.ts';
-import { A, Card, Empty, Face, Fail, Load, Logo, pLink, Rk, Seg, tint } from '../ui.tsx';
+import { A, Card, Empty, Face, Fail, InjOf, Load, Logo, pLink, Rk, Seg, tint } from '../ui.tsx';
 import { Lines } from '../charts.tsx';
 import { axis, Faces, Floor, GameFlow, Mix, Pctl, QuarterHeat, Rotation, vis, Web } from '../viz.tsx';
 
@@ -69,7 +69,7 @@ export function QuarterCards({ l, a, h }: { l: League; a: string; h: string }) {
 export function TeamLineups({ t }: { t: string }) {
   const { d, err, retry } = useApi(`lineups/${t}`), [n, setN] = useState<'five' | 'two'>('five'), [s, setS] = useState<'min' | 'net'>('min'); if (err && !d) return <Fail e={err} retry={retry} />; if (!d) return <Load h={300} n={2} />; if (!d.n) return <div className="card"><Empty t="No lineup data yet this season" /></div>;
   const a = [...d[n]].sort((x: any, y: any) => y[s] - x[s]);
-  return <div className="stack"><Card t="On and off the floor" r={<span className="xs dim">team margin per 48 minutes, {d.n} of {d.all} games</span>}><div className="tw stk"><table><thead><tr><th>Player</th><th>MIN</th><th>On</th><th>Off</th><th>Difference</th><th style={{ textAlign: 'left', minWidth: 320 }}>When they play <span className="dim">(Q1 to Q4)</span></th></tr></thead><tbody>{d.on.map((p: any) => <tr key={p.id} className="h"><td><A to={pLink(p.id)} className="row"><Face id={p.id} name={p.name} s={30} /><b>{p.name}</b></A></td><td className="mut">{num(p.min)}</td><td>{sgn(p.on)}</td><td>{sgn(p.off)}</td><td><span className="heat" style={tint(p.d == null ? 0 : Math.max(-1, Math.min(1, p.d / 20)))}>{sgn(p.d)}</span></td><td><Floor m={p.m} name={p.name} /></td></tr>)}</tbody></table></div></Card>
+  return <div className="stack"><Card t="On and off the floor" r={<span className="xs dim">team margin per 48 minutes, {d.n} of {d.all} games</span>}><div className="tw stk"><table><thead><tr><th>Player</th><th>MIN</th><th>On</th><th>Off</th><th>Difference</th><th style={{ textAlign: 'left', minWidth: 320 }}>When they play <span className="dim">(Q1 to Q4)</span></th></tr></thead><tbody>{d.on.map((p: any) => <tr key={p.id} className="h"><td><A to={pLink(p.id)} className="row"><Face id={p.id} name={p.name} s={30} /><b>{p.name}</b><InjOf id={p.id} /></A></td><td className="mut">{num(p.min)}</td><td>{sgn(p.on)}</td><td>{sgn(p.off)}</td><td><span className="heat" style={tint(p.d == null ? 0 : Math.max(-1, Math.min(1, p.d / 20)))}>{sgn(p.d)}</span></td><td><Floor m={p.m} name={p.name} /></td></tr>)}</tbody></table></div></Card>
     <Card t="Lineups" r={<span className="row wrap"><Seg label="Size" v={n} on={setN} o={[['five', 'Five players'], ['two', 'Pairs']]} /><Seg label="Sort" v={s} on={setS} o={[['min', 'Most used'], ['net', 'Best margin']]} /></span>}>{a.length ? <LineupTable a={a} /> : <Empty t="No group has enough minutes yet" />}<div className="src">Rebuilt from play-by-play. A game counts only when the result matches every player's official minutes and plus-minus. Five-man groups need 10 minutes, pairs need 60. Small samples swing a lot.</div></Card></div>;
 }
 export function TeamTrend({ l, t }: { l: League; t: string }) {

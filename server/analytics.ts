@@ -8,7 +8,7 @@ import { byGame, byPlayer, cached, closing, games, leagueGames, lines, played, p
 const r1 = (x: number) => Math.round(x * 10) / 10, r3 = (x: number) => Math.round(x * 1000) / 1000;
 const DAY = 864e5;
 
-export const cardP = (id: string) => { const p = players.get(id); return p ? { id, name: p.name, pos: p.pos, team: p.team, img: p.img, inj: p.inj ? { status: p.inj.status, part: p.inj.part, back: p.inj.back, note: p.inj.note } : null } : { id, name: 'Unknown', pos: '', team: '', img: null, inj: null }; };
+export const cardP = (id: string) => { const p = players.get(id); return p ? { id, name: p.name, pos: p.pos, team: p.team, img: p.img, inj: p.inj ? { l: p.league, status: p.inj.status, part: p.inj.part, back: p.inj.back, note: p.inj.note, fs: p.inj.fs ?? null, date: p.inj.date ?? null } : null } : { id, name: 'Unknown', pos: '', team: '', img: null, inj: null }; };
 
 /* ---------- team tables ---------- */
 interface TG { g: Game; team: string; opp: string; home: boolean; pf: number; pa: number; s: Record<string, number>; z: number[]; t: number[]; pz: number[]; rg: number[]; /** Assisted baskets by zone, or null when the game has not been read for passers. */ az: number[] | null; tm: any }
@@ -338,6 +338,14 @@ export const usage = (l: League, t: string) => cached(`us:${l}:${t}`, () => {
 });
 
 /* ---------- player ---------- */
+/** Everyone on a team, regulars first, with this season's averages. Players who have not appeared yet are listed with none. */
+export const squad = (l: League, t: string) => cached(`sq:${l}:${t}`, () => {
+  const v = new Map(leaders(l, season(l)).map((x: any) => [x.id, x])), key = l === 'NBA' ? 'min' : 'snapPct';
+  return roster(l, t).map((p) => { const x: any = v.get(p.id); return { ...cardP(p.id), gp: x?.gp ?? 0, v: x?.v ?? null }; }).sort((a, b) => (b.v?.[key] ?? -1) - (a.v?.[key] ?? -1) || a.name.localeCompare(b.name));
+});
+/** Everyone on a team's injury report, biggest role first, with the full note ESPN's reporters wrote. */
+const report = (l: League, t: string) => squad(l, t).filter((p) => p.inj).map((p) => ({ ...p, more: players.get(p.id)!.inj!.more ?? null }));
+
 export function playerView(id: string) {
   const p = players.get(id); if (!p) return null;
   const l = p.league, s = season(l), all = byPlayer.get(id) ?? [], pl = all.filter(played), up = p.roster ? upcomingFor(l, p.team) : null;
@@ -366,7 +374,7 @@ export function playerView(id: string) {
   return {
     player: { ...cardP(id), league: l, jersey: p.jersey, ht: p.ht, age: p.age, exp: p.exp, roster: p.roster, depth: p.depth, inj: p.inj }, season: s, game: up ? gameCard(up) : null, opp, home: up ? up.home === p.team : null,
     ranks, pctl, peers: ld.length, grades: opp ? Object.fromEntries(MODELED[l].map((m) => [m, grade(l, id, opp, m)]).filter((x) => x[1])) : {}, tonight: up ? { rest: restMap(l).get(`${up.id}|${p.team}`) ?? null, home: up.home === p.team, sp: up.odds?.close?.spread == null ? null : up.home === p.team ? up.odds.close.spread : -up.odds.close.spread } : null,
-    mates: mates.map((x) => ({ ...cardP(x.m.id), w: r1(x.w) })), logs, props, projs, alts,
+    mates: mates.map((x) => ({ ...cardP(x.m.id), w: r1(x.w) })), logs, props, projs, alts, squad: { me: squad(l, p.team), opp: opp ? squad(l, opp) : [] }, hurt: { me: report(l, p.team), opp: opp ? report(l, opp) : [] },
     zones: l === 'NBA' ? { z: agg('z', 12, cur), t: agg('t', 18, cur), az: agg('az', 6, cur), an: cur.filter((x) => x.s.az).length, n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg } : { pz: agg(p.pos === 'QB' ? 'pz' : 'rz', 36, cur), rg: agg('rg', 14, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg },
     dvp: dRow ? { pos, season: dRow, last: dRow10 } : null, usage: usage(l, p.team).slice(0, 12), similar: opp ? similar(id, opp) : [],
     oppTeam: opp ? teamTable(l, s).rows.find((x) => x.team === opp) ?? null : null, cols: COLS[l],

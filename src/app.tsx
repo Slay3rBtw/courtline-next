@@ -1,11 +1,12 @@
-import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, Calculator, ChartSpline, FlaskConical, Layers, ChevronLeft, ChevronRight, CircleUser, House, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X, Pause, Play } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { League } from '../shared/markets.ts';
 import { AccountPage, FreeLeft, Gate, Members, SignIn } from './account.tsx';
 import { Home } from './pages/home.tsx';
-import { back, boot, connect, day, prev, startMe, useMe, get, go, loadPreview, PREVIEW, spread, taken, setBoot, settings, slip, team, time, ui, useApi, usePath, type Boot } from './lib.ts';
-import { A, Face, Fail, gLink, Inj, Load, Logo, pLink, tip, TipLayer, tLink } from './ui.tsx';
+import { back, boot, connect, prev, startMe, useMe, get, go, loadPreview, PREVIEW, taken, setBoot, settings, slip, team, ui, usePath, type Boot } from './lib.ts';
+import { A, Face, Fail, Inj, Load, Logo, pLink, tip, TipLayer, tLink } from './ui.tsx';
 import { Slip } from './slip.tsx';
+import { Strip } from './strip.tsx';
 import { Alts, Boost, Calc, Roles, Tester } from './pages/tools.tsx';
 import { Games } from './pages/games.tsx';
 import { GamePage } from './pages/game.tsx';
@@ -106,25 +107,6 @@ function Filling() {
   return x?.active && x.total > 20 ? <p className="snap" role="status">Still downloading history, so some hit rates cover fewer games for now. {progress(x)}.</p> : null;
 }
 const Mark = () => <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden style={{ display: 'block', overflow: 'visible' }}><path d="M2 17h28" stroke="var(--ink)" strokeWidth="2.6" /><rect x="5" y="5" width="5.4" height="10" fill="var(--hit)" /><rect x="13.3" y="19" width="5.4" height="9" fill="var(--miss)" /><rect x="21.6" y="9" width="5.4" height="6" fill="var(--hit)" />{useFestive() && <Hat />}</svg>;
-/** Live and coming games in one slim row that slides sideways. Tap one to open its matchup. */
-function Strip({ l, at }: { l: League; at: string }) {
-  const { d } = useApi<any[]>(`upcoming/${l}`), still = settings.use().still, box = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null), one = useRef<HTMLDivElement>(null), [n, setN] = useState(3), m = useRef({ x: 0, push: 0, w: 1, hold: false, keys: false, down: null as null | number, from: 0, moved: false });
-  /* Enough copies to fill any screen, plus one to slide in from the left and one for keyboard users stepping through. */
-  useEffect(() => { const e = one.current, b = box.current; if (!e || !b) return; const f = () => { m.current.w = Math.max(1, e.offsetWidth); setN(Math.ceil(b.clientWidth / m.current.w) + 2); }; f(); const o = new ResizeObserver(f); o.observe(e); o.observe(b); return () => o.disconnect(); }, [d?.length]);
-  useEffect(() => {
-    if (!d?.length) return; let id = 0, last = performance.now(); const calm = matchMedia('(prefers-reduced-motion:reduce)');
-    const tick = (now: number) => { const s = m.current, dt = Math.min(0.05, (now - last) / 1000); last = now; if (!s.hold && s.down == null && !still && !calm.matches) s.x += 34 * dt; if (s.push) { const go = s.push * Math.min(1, dt * 7); s.x += go; s.push -= go; if (Math.abs(s.push) < 0.5) s.push = 0; } if (!s.keys) s.x = ((s.x % s.w) + s.w) % s.w; if (row.current) row.current.style.transform = `translate3d(${(s.x - s.w).toFixed(2)}px,0,0)`; id = requestAnimationFrame(tick); };
-    id = requestAnimationFrame(tick); return () => cancelAnimationFrame(id);
-  }, [d?.length, still]);
-  if (!d) return <div className="strip" />; if (!d.length) return null;
-  const s = m.current, item = (g: any, copy: number) => { const fav = g.sp == null ? null : g.sp <= 0 ? 'home' : 'away', on = g.state === 'in'; return <A key={g.id} to={gLink(g.id)} draggable={false} tabIndex={copy === 1 ? undefined : -1} aria-current={at === g.id ? 'page' : undefined} title={`${team(l, g.away).name} at ${team(l, g.home).name}`} onClick={(e) => { if (s.moved) e.preventDefault(); }}>{(['away', 'home'] as const).map((k) => <span key={k} className="t"><Logo l={l} t={g[k]} s={18} /><b>{g[k]}</b>{on ? <b className="sc">{k === 'home' ? g.hs : g.as}</b> : fav === k && <i>{spread(-Math.abs(g.sp))}</i>}</span>)}<span className={`tm${on ? ' on' : ''}`}>{on ? g.detail : `${dayName(g.start)} ${time(g.start)}`}</span></A>; };
-  return <div className="strip" onPointerEnter={(e) => { if (e.pointerType === 'mouse') s.hold = true; }} onPointerLeave={() => { s.hold = false; }} onFocus={(e) => { if (e.target.matches(':focus-visible')) s.hold = s.keys = true; }} onBlur={() => { s.hold = s.keys = false; }}><button className="ar" aria-label="Slide the games back" onClick={() => { s.push += 420; }}><ChevronLeft size={17} /></button>
-    <nav ref={box} aria-label="Upcoming games" onScroll={(e) => { e.currentTarget.scrollLeft = 0; }} onWheel={(e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) s.x -= e.deltaX; }} onPointerDown={(e) => { s.down = e.clientX; s.from = s.x; s.moved = false; }} onPointerMove={(e) => { if (s.down == null) return; const k = e.clientX - s.down; if (Math.abs(k) > 6 && !s.moved) { s.moved = true; e.currentTarget.setPointerCapture(e.pointerId); } if (s.moved) s.x = s.from + k; }} onPointerUp={() => { s.down = null; setTimeout(() => { s.moved = false; }, 0); }} onPointerCancel={() => { s.down = null; s.moved = false; }}
-      onFocusCapture={(e) => { const x = (e.target as HTMLElement).offsetLeft + (e.target as HTMLElement).offsetWidth / 2, b = box.current!; if (!(e.target as HTMLElement).matches(':focus-visible')) return; s.x = b.clientWidth / 2 - x + s.w; }}>
-      <div className="run" ref={row}>{Array.from({ length: n }, (_, c) => <div key={c} className="cp" ref={c === 0 ? one : undefined} aria-hidden={c === 1 ? undefined : true}>{d.map((g) => item(g, c))}</div>)}</div></nav>
-    <button className="ar" aria-label="Slide the games on" onClick={() => { s.push -= 420; }}><ChevronRight size={17} /></button><button className="ar pz" aria-label={still ? 'Let the games slide' : 'Stop the games sliding'} title={still ? 'Let the games slide' : 'Stop the games sliding'} onClick={() => settings.set((x) => ({ ...x, still: !x.still }))}>{still ? <Play size={14} /> : <Pause size={14} />}</button></div>;
-}
-const dayName = (t: number) => { const k = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : day(t, { weekday: 'short', day: 'numeric' }); };
 function Page({ page, seg, l }: { page: string; seg: string[]; l: League }) {
   switch (page) {
     case 'home': return <Home l={l} />;

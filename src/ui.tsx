@@ -2,8 +2,9 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { League } from '../shared/markets.ts';
 import type { Leg } from '../shared/grade.ts';
+import { backText, injTag, type Injury } from '../shared/inj.ts';
 import { Wall } from './account.tsx';
-import { face, field, go, legKey, LOCK, logo, odds, PREVIEW, slip, team, toggleLeg, ui } from './lib.ts';
+import { face, field, go, legKey, LOCK, logo, odds, PREVIEW, slip, team, toggleLeg, ui, useApi } from './lib.ts';
 
 export function A({ to, children, ...p }: { to: string; children: ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   return <a href={PREVIEW ? '#preview' : to} {...p} onClick={(e) => { p.onClick?.(e); if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); }}>{children}</a>;
@@ -29,7 +30,7 @@ export const Ghost = ({ l, t, style }: { l: League; t: string; style: React.CSSP
 /** A face ringed in the team colour with the team badge on it. */
 export const TeamFace = ({ p, l, s = 34 }: { p: { id: string; name: string; team: string }; l: League; s?: number }) => <span className="pf" style={field(team(l, p.team))}><Face id={p.id} name={p.name} s={s} /><Logo l={l} t={p.team} s={Math.round(s * 0.46)} /></span>;
 
-export function Seg<T extends string | number>({ v, on, o, label, full }: { v: T; on: (v: T) => void; o: readonly (readonly [T, string])[]; label: string; full?: boolean }) {
+export function Seg<T extends string | number>({ v, on, o, label, full }: { v: T; on: (v: T) => void; o: readonly (readonly [T, ReactNode])[]; label: string; full?: boolean }) {
   return <div className={`seg${full ? ' full' : ''}`} role="group" aria-label={label}>{o.map(([k, n]) => <button key={k} aria-pressed={k === v} onClick={() => on(k)}>{n}</button>)}</div>;
 }
 export function Pop({ label, children, on, right, icon }: { label: ReactNode; children: ReactNode; on?: boolean; right?: boolean; icon?: ReactNode }) {
@@ -82,7 +83,14 @@ export function Grade({ g, side = 'over', opp, big }: { g: any; side?: 'over' | 
 /** Board cells: a coloured tile, with the gap around it drawn by the style sheet. */
 export const HitTd = ({ h, side, n }: { h: [number, number, number] | null; side: 'over' | 'under'; n?: boolean }) => { if (!h?.[2]) return <td className="ht dim">–</td>; const x = side === 'over' ? h[0] : h[1], p = x / h[2]; return <td className="ht noflip" style={tint(h[2] < 3 ? 0 : (p - 0.5) * 2)}>{Math.round(100 * p)}%{n && <small>{x}/{h[2]}</small>}</td>; };
 export const RankTd = ({ r, n, side, title, inv }: { r: number | null | undefined; n: number; side: 'over' | 'under'; title?: string; inv?: boolean }) => (r == null ? <td className="ht dim">–</td> : <td className="ht noflip" title={title} style={tint((((r - 1) / (n - 1)) * 2 - 1) * ((side === 'over') !== !!inv ? 1 : -1))}>{r}</td>);
-export function Inj({ i }: { i: { status: string; part?: string | null; note?: string | null } | null }) { return i ? <span className={`tag ${/out|reserve|suspen|doubt/i.test(i.status) ? 'out' : ''}`} title={i.note ?? i.part ?? ''}>{i.status === 'Injured Reserve' ? 'IR' : i.status}</span> : null; }
+/** Q, D, OUT, IR and so on beside a name. The full wording, body part and return date are in the tooltip. */
+export function Inj({ i, full, l }: { i: Injury | null | undefined; full?: boolean; l?: League }) {
+  const t = injTag(i); if (!t) return null; const b = backText(l ?? i!.l ?? 'NBA', i);
+  return <span className={`tag ij ${t.out ? 'out' : 'q'}`} title={[t.name, i!.part, b && `expected back ${b.t}`].filter(Boolean).join(' · ')} aria-label={t.name}>{full ? t.name : t.t}</span>;
+}
+
+/** The same tag when all we have is the player's id. */
+export function InjOf({ id }: { id: string }) { const { d } = useApi<Record<string, Injury>>(`tags/${id.slice(0, 3)}`); return <Inj i={d?.[id]} />; }
 
 export const Card = ({ t, r, w = '', children, className = '' }: { t: ReactNode; r?: ReactNode; w?: string; children: ReactNode; className?: string }) => <section className={`card ${w} ${className}`}><div className="t"><h2>{t}</h2>{r}</div>{children}</section>;
 export const Load = ({ h = 320, n = 1 }: { h?: number; n?: number }) => <div className="stack" aria-busy="true" aria-label="Loading">{Array.from({ length: n }, (_, i) => <div key={i} className="sk" style={{ height: h }} />)}</div>;

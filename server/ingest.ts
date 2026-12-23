@@ -103,7 +103,7 @@ export async function syncInjuries(l: League) {
     for (const t of d.injuries ?? []) for (const x of t.injuries ?? []) {
       const eid = /id\/(\d+)/.exec(x.athlete?.links?.[0]?.href ?? '')?.[1] ?? /full\/(\d+)/.exec(x.athlete?.headshot?.href ?? '')?.[1];
       if (!eid || x.status === 'Active') continue;
-      db.prepare('UPDATE players SET inj=? WHERE id=?').run(JSON.stringify({ status: x.status, note: x.shortComment ?? null, date: x.date ?? null, back: x.details?.returnDate ?? null, part: x.details ? [x.details.side, x.details.type, x.details.detail].filter((v: string) => v && v !== 'Not Specified').join(' ') : null }), `${l}:${eid}`);
+      db.prepare('UPDATE players SET inj=? WHERE id=?').run(JSON.stringify({ status: x.status, note: x.shortComment ?? null, more: x.longComment ?? null, fs: x.details?.fantasyStatus?.abbreviation ?? null, date: x.date ?? null, back: x.details?.returnDate ?? null, part: x.details ? [x.details.side, x.details.type, x.details.detail].filter((v: string, n: number, a: string[]) => v && v !== 'Not Specified' && a.indexOf(v) === n).join(' ') : null }), `${l}:${eid}`);
     }
   });
 }
@@ -167,6 +167,7 @@ export function putBook(game: string, book: string, r: BookResult, o: { hist?: b
     // A quote the book has taken down is no longer a price you can bet.
     if (o.hist && r.quotes.length) db.prepare('DELETE FROM lines WHERE game=? AND book=? AND ts<?').run(game, book, ts);
     if (o.alts) for (const [p, a] of r.alts) q.alt.run(game, p, book, JSON.stringify(a), ts);
+    if (o.alts && r.alts.size) db.prepare('DELETE FROM alts WHERE game=? AND book=? AND ts<?').run(game, book, ts);
   });
   return changed;
 }

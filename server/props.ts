@@ -1,11 +1,12 @@
 /** Player prop prices from three books. Every row keeps the book it came from. */
 import type { League } from '../shared/markets.ts';
 import { parseAmerican } from '../shared/odds.ts';
+import { sane, type Rung } from '../shared/quote.ts';
 import { getJson, NotFound, pool } from './http.ts';
 import { normName } from './teams.ts';
 
 export interface Quote { player: string; market: string; line: number; o: number | null; u: number | null; l0?: number | null; o0?: number | null; u0?: number | null; ts?: number }
-export interface BookResult { quotes: Quote[]; alts: Map<string, Record<string, [number, number][]>> }
+export interface BookResult { quotes: Quote[]; alts: Map<string, Record<string, Rung[]>> }
 
 const T: Record<League, Record<string, string>> = {
   NBA: { 1: 'pts', 2: 'ast', 3: 'reb', 4: 'tpm', 5: 'stl', 6: 'blk', 87: 'pa', 88: 'pr', 89: 'ra', 90: 'pra', 91: 'sb' },
@@ -38,7 +39,7 @@ export function parseEspnProps(l: League, items: any[]): BookResult {
       const v = num(it.current?.target?.value);
       if (v == null) continue;
       const a = alts.get(player) ?? alts.set(player, {}).get(player)!;
-      (a[MILE[l][ty]] ??= []).push([v - 0.5, price]);
+      (a[MILE[l][ty]] ??= []).push([v - 0.5, price, null]);
     }
   }
   for (const [k, list] of pairs) {
@@ -56,7 +57,7 @@ export function parseEspnProps(l: League, items: any[]): BookResult {
     }
     if (best) quotes.push(best);
   }
-  for (const a of alts.values()) for (const m of Object.keys(a)) a[m].sort((x, y) => x[0] - y[0]);
+  for (const a of alts.values()) for (const m of Object.keys(a)) a[m] = sane(a[m]);
   return { quotes, alts };
 }
 
@@ -133,10 +134,16 @@ export function assemble(raws: Raw[], resolve: (name: string) => string | null):
     }
     if (best) quotes.push({ player, market, line: best[0], o: best[1].o, u: best[1].u });
     else if (['dd', 'td', 'atd'].includes(market) && m.get(0.5)?.o != null) quotes.push({ player, market, line: 0.5, o: m.get(0.5)!.o, u: null });
-    const ov = [...m].filter(([, c]) => c.o != null).map(([line, c]) => [line, c.o!] as [number, number]).sort((a, b) => a[0] - b[0]);
+    const ov = sane([...m].map(([line, c]) => [line, c.o, c.u] as Rung));
     if (ov.length > 1) { const a = alts.get(player) ?? alts.set(player, {}).get(player)!; a[market] = ov; }
   }
   return { quotes, alts, unmatched: [...unmatched] };
+}
+
+/** "2+ Receptions By The Player - First Half" is a first-half market, so what follows the dash has to be read before it is cut. */
+export function kambiMarket(l: League, label: string): string | null {
+  const m = /^(.*?)\s+-\s+([^-]*)$/.exec(label), per = (m?.[2] ?? '').replace(/including overtime|inc\.? ot/i, '').trim();
+  return marketFromLabel(l, `${(m?.[1] ?? label).replace(/by the player.*|scored by.*/i, '').replace(/^\d+\+ /, '')} ${per}`);
 }
 
 const KP = { NBA: 'basketball/nba', NFL: 'american_football/nfl' };
@@ -153,7 +160,7 @@ export async function kambiProps(l: League, id: number, resolve: (n: string) => 
   for (const b of d.betOffers ?? []) {
     if (!/player/i.test(b.betOfferType?.englishName ?? '')) continue;
     const label: string = b.criterion?.englishLabel ?? '';
-    const market = marketFromLabel(l, label.replace(/by the player.*|scored by.*|- including overtime/i, '').replace(/^\d+\+ /, ''));
+    const market = kambiMarket(l, label);
     if (!market) continue;
     const plus = /^(\d+)\+ /.exec(label);
     for (const o of b.outcomes ?? []) {
