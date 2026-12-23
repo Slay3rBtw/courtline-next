@@ -34,3 +34,9 @@ export function backText(l: League, i: Injury | null | undefined, now = Date.now
   const days = Math.round((+d - new Date(n.getFullYear(), n.getMonth(), n.getDate(), 12).getTime()) / 864e5);
   return { t: d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) }), soon: days <= 3 };
 }
+
+/** How long ago a report came out. After a week the date says more than the count. */
+export const since = (t: number, now = Date.now()) => {
+  const m = Math.floor((now - t) / 60e3), h = Math.floor(m / 60), n = (x: number, w: string) => `${x} ${w}${x === 1 ? '' : 's'} ago`;
+  return m < 1 ? 'just now' : m < 60 ? n(m, 'minute') : h < 24 ? n(h, 'hour') : h < 168 ? n(Math.floor(h / 24), 'day') : new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+};

@@ -128,6 +128,8 @@ export const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'n
 export const dayName = (t: number, long = false) => { const k = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : day(t, long ? undefined : { weekday: 'short', day: 'numeric' }); };
 export const day = (t: number, o: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString([], o);
 export const when = (t: number) => { const d = new Date(t), n = new Date(), k = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(n).setHours(0, 0, 0, 0)) / 864e5); return `${k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : k === -1 ? 'Yesterday' : day(t)}, ${time(t)}`; };
+/** Redraws once a minute, so that times written as "4 hours ago" stay true on an open page. */
+export const useMinute = () => { const [, set] = useState(0); useEffect(() => { const i = setInterval(() => set((x) => x + 1), 60e3); return () => clearInterval(i); }, []); };
 export const ago = (t: number | null) => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 export const last = (n: string) => { const p = n.split(' '); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n; };
 
@@ -172,6 +174,8 @@ export function useQuery<T extends Record<string, string>>(def: T): [T, (p: Part
 }
 export const useMedia = (q: string) => useSyncExternalStore((c) => { const m = matchMedia(q); m.addEventListener('change', c); return () => m.removeEventListener('change', c); }, () => matchMedia(q).matches);
 export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] { const r = useRef<HTMLDivElement>(null), [w, set] = useState(0); useEffect(() => { const o = new ResizeObserver((e) => set(Math.floor(e[0].contentRect.width))); if (r.current) o.observe(r.current); return () => o.disconnect(); }, []); return [r, w]; }
+/** The height a flexible box has been given, for charts that fill it. */
+export function useHeight(): [React.RefObject<HTMLDivElement | null>, number] { const r = useRef<HTMLDivElement>(null), [h, set] = useState(0); useEffect(() => { const o = new ResizeObserver((e) => set(Math.floor(e[0].contentRect.height))); if (r.current) o.observe(r.current); return () => o.disconnect(); }, []); return [r, h]; }
 export const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 export const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const LN: Record<string, string> = { ppg: 'Points per game', opp: 'Points allowed per game', net: 'Net rating', efg: 'Effective FG%', oefg: 'Opponent effective FG%', tpm: 'Threes made', otpm: 'Threes allowed', otpp: 'Opponent 3P%', reb: 'Rebounds', oreba: 'Rebounds allowed', oast: 'Assists allowed', tov: 'Turnovers', otov: 'Turnovers forced', opaint: 'Paint points allowed', ofta: 'Free throws allowed', ypg: 'Yards per game', oypg: 'Yards allowed', epa: 'Expected points added', oepa: 'Expected points allowed', plays: 'Plays per game', pass: 'Passing yards', rush: 'Rushing yards', opass: 'Passing yards allowed', orush: 'Rushing yards allowed', oypc: 'Yards per carry allowed', sacks: 'Sacks', tk: 'Takeaways' };
