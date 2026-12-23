@@ -202,20 +202,19 @@ export async function syncLines(l: League, hours = l === 'NBA' ? 40 : 168) {
   return changed;
 }
 
-export async function backfillNba(season: number, onProgress?: () => void) {
+export async function backfillNba(season: number, onProgress?: () => void, onEach?: (done: number, total: number) => void) {
   await nbaSchedule(season);
   const todo = db.prepare("SELECT id FROM games WHERE league='NBA' AND season=? AND state='post' AND stype IN (2,3,5) AND stats<2 ORDER BY start DESC").all(season) as any[];
   log(`NBA ${season}: ${todo.length} games to load`);
   let n = 0;
-  await pool(todo, 8, async (g) => { await ingestNbaGame(g.id); if (++n % 100 === 0) { log(`NBA ${season}: ${n}/${todo.length}`); onProgress?.(); } });
+  await pool(todo, 8, async (g) => { await ingestNbaGame(g.id); n++; onEach?.(n, todo.length); if (n % 100 === 0) { log(`NBA ${season}: ${n}/${todo.length}`); onProgress?.(); } });
   onProgress?.();
 }
-export async function backfillProps(l: League, season: number, onProgress?: () => void) {
+export async function backfillProps(l: League, season: number, onEach?: (done: number, total: number) => void) {
   const todo = db.prepare("SELECT id FROM games WHERE league=? AND season=? AND state='post' AND stype IN (2,3,5) AND props=0 ORDER BY start DESC").all(l, season) as any[];
   log(`${l} ${season}: closing props for ${todo.length} games`);
   let n = 0;
-  await pool(todo, 8, async (g) => { await ingestProps(g.id); if (++n % 100 === 0) log(`${l} ${season} props: ${n}/${todo.length}`); });
-  onProgress?.();
+  await pool(todo, 8, async (g) => { await ingestProps(g.id); n++; onEach?.(n, todo.length); if (n % 100 === 0) log(`${l} ${season} props: ${n}/${todo.length}`); });
 }
 
 export async function syncNfl(list = seasons('NFL')) {

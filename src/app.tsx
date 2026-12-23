@@ -19,8 +19,8 @@ const NAV = [['', 'Games', CalendarDays], ['props', 'Props', TableProperties], [
 export const lgPath = (l: League, p: string) => `/${l.toLowerCase()}${p ? `/${p}` : ''}`;
 
 export function App() {
-  const [ready, setReady] = useState(!!boot), [err, setErr] = useState<string | null>(null), path = usePath(), st = settings.use(), S = slip.use(), U = ui.use(), [find, setFind] = useState(false), [menu, setMenu] = useState(false);
-  const load = () => { setErr(null); (PREVIEW ? loadPreview() : Promise.resolve()).then(() => get<Boot>('boot')).then((b) => { setBoot(b); setReady(true); connect(); }, (e) => setErr((e as Error).message)); };
+  const [ready, setReady] = useState(!!boot), [setup, setSetup] = useState(false), [err, setErr] = useState<string | null>(null), path = usePath(), st = settings.use(), S = slip.use(), U = ui.use(), [find, setFind] = useState(false), [menu, setMenu] = useState(false);
+  const load = () => { setErr(null); (PREVIEW ? loadPreview() : Promise.resolve()).then(() => get<Boot>('boot')).then((b) => { if (!b.ready && !PREVIEW) { setSetup(true); return; } setBoot(b); setSetup(false); setReady(true); connect(); }, (e) => setErr((e as Error).message)); };
   useEffect(() => { if (!boot) load(); }, []);
   useEffect(() => { const f = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(t.tagName))) { e.preventDefault(); setFind(true); } if (e.key === 'Escape') { setFind(false); setMenu(false); ui.set({ open: false }); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   useEffect(() => {
@@ -42,7 +42,8 @@ export function App() {
       {ready && <Ticker l={l} at={page === 'game' ? `${seg[1]?.toUpperCase()}:${seg[2]}` : ''} />}
       <div className="e"><button className="find" onClick={() => setFind(true)} aria-label="Search players and teams"><Search size={16} /><span>Search</span><kbd>/</kbd></button><button className="slipb" onClick={() => ui.set({ open: !U.open })}>Slip{S.length > 0 && ` · ${S.length}`}</button><button className="ic hide-d" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button></div></header>
     {PREVIEW && ready && <p className="snap">Preview of the real site, frozen at {new Date(taken).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Scores and prices update by themselves once it is running.</p>}
-    <main key={err ? 'e' : 'm'}>{err ? <Fail e={err} retry={load} /> : !ready ? <Load h={180} n={3} /> : <Page page={page} seg={seg} l={l} />}</main>
+    {!PREVIEW && ready && page !== 'status' && <Filling />}
+    <main key={err ? 'e' : 'm'}>{err ? <Fail e={err} retry={load} /> : setup ? <Setup done={load} /> : !ready ? <Load h={180} n={3} /> : <Page page={page} seg={seg} l={l} />}</main>
     <footer className="foot"><span>CourtLine shows a dash when a number is missing. It never fills one in.</span><A className="u" to="/status">Data status</A><A className="u" to="/settings">Settings</A><span>For research only. If betting stops being fun, call 1-800-GAMBLER.</span></footer>
     <nav className="tabbar" aria-label="Main">{([['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['trends', 'Trends', Flame], ['bets', 'My bets', ListChecks]] as const).map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={20} />{n}</A>)}<button onClick={() => ui.set({ open: true })}><span className="bk" style={{ height: 20, minWidth: 26, fontSize: 13, background: S.length ? 'var(--btn)' : undefined, color: S.length ? 'var(--btnk)' : undefined }}>{S.length}</span>Slip</button></nav>
     {ready && U.open && <Slip />}
@@ -50,6 +51,36 @@ export function App() {
     {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div>{[...NAV.map((n) => [n[0], n[1]]), ['settings', 'Settings'], ['status', 'Data status']].map(([k, n]) => <A key={k} to={['bets', 'settings', 'status'].includes(k) ? `/${k}` : lgPath(l, k)} className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }}>{n}</A>)}<button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={() => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }))}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
     <TipLayer />
   </>;
+}
+interface Loading { active: boolean; ready: boolean; step: string; done: number; total: number }
+/** Follows the server's download until `stop` says it is finished. */
+function useLoading(ms: number, stop: (x: Loading) => boolean) {
+  const [x, set] = useState<Loading | null>(null), [lost, setLost] = useState(false);
+  useEffect(() => {
+    let t = 0, off = false;
+    const ask = async () => {
+      let end = false;
+      try { const r = await fetch('/api/loading'); if (!r.ok) throw new Error(String(r.status)); const d: Loading = await r.json(); if (off) return; set(d); setLost(false); end = stop(d); } catch { if (off) return; setLost(true); }
+      if (!end) t = window.setTimeout(ask, ms);
+    };
+    ask(); return () => { off = true; clearTimeout(t); };
+  }, []);
+  return { x, lost };
+}
+const progress = (x: Loading) => (x.total ? `${x.step}: ${x.done.toLocaleString()} of ${x.total.toLocaleString()}` : x.step);
+/** Shown on the very first start, before there is anything to put on a page. */
+function Setup({ done }: { done: () => void }) {
+  const { x, lost } = useLoading(1000, (d) => d.ready);
+  useEffect(() => { if (x?.ready) done(); }, [x?.ready]);
+  return <div className="card setup" role="status"><h1>Setting up CourtLine</h1>
+    <p>This is the first start, so the site is downloading this season's games, rosters and today's prop prices. It opens by itself when they are in.</p>
+    <progress max={x?.total || undefined} value={x?.total ? x.done : undefined} aria-label="Download progress" />
+    <p className="dim">{lost ? 'The server stopped answering. Check that its window is still open.' : x?.step ? progress(x) : 'Starting'}</p></div>;
+}
+/** A strip on every page while older seasons are still coming in. */
+function Filling() {
+  const { x } = useLoading(4000, (d) => !d.active);
+  return x?.active && x.total > 20 ? <p className="snap" role="status">Still downloading history, so some hit rates cover fewer games for now. {progress(x)}.</p> : null;
 }
 const Mark = () => <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden style={{ display: 'block' }}><path d="M2 17h28" stroke="var(--ink)" strokeWidth="2.6" /><rect x="5" y="5" width="5.4" height="10" fill="var(--hit)" /><rect x="13.3" y="19" width="5.4" height="9" fill="var(--miss)" /><rect x="21.6" y="9" width="5.4" height="6" fill="var(--hit)" /></svg>;
 /** Today's games along the top of every page: scores when live, the spread before that. */

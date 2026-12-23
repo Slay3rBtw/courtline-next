@@ -23,7 +23,8 @@ const send = (key: (r: Request) => string, fn: (r: Request) => unknown) => (r: R
 };
 const url = (r: Request) => encodeURIComponent(r.originalUrl);
 
-api.get('/boot', send(() => 'boot', () => ({
+api.get('/boot', send(() => `boot-${loading.ready}`, () => ({
+  ready: loading.ready,
   teams: [...teams.values()].map((t: any) => ({ league: t.league, abbr: t.abbr, city: t.city, nick: t.nick, name: t.name, color: t.color, alt: t.alt, logo: t.logo, conf: t.conf, div: t.div })),
   players: [...players.values()].filter((p) => p.roster).map((p) => [p.id, p.name, p.pos, p.team, p.inj?.status ?? 0]),
   seasons: { NBA: seasons('NBA'), NFL: seasons('NFL') }, season: { NBA: season('NBA'), NFL: season('NFL') },
@@ -74,6 +75,7 @@ api.get('/status', (_r, w) => {
   }));
   w.json({ ...c, version, now: Date.now(), loading, jobs, health, unmatched: { NBA: kvGet('unmatched:NBA') ?? [], NFL: kvGet('unmatched:NFL') ?? [] }, live: [...live.keys()] });
 });
+api.get('/loading', (_r, w) => { w.setHeader('Cache-Control', 'no-store'); w.json(loading); });
 /** Results for saved bets: game state, the player's line, and the closing number to compare your price against. */
 api.post('/track', express.json({ limit: '200kb' }), (r, w) => {
   const refs = Array.isArray(r.body?.refs) ? r.body.refs.slice(0, 1000) : [], out: Record<string, any> = {};

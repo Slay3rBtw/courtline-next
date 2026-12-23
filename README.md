@@ -12,9 +12,9 @@ npm run build
 npm start
 ```
 
-On a Mac you can double-click `Start CourtLine.command` instead. It does the same and opens the page.
+On a Mac you can double-click `Start CourtLine.command` instead. It does the same and opens the page. If port 3000 is taken it uses 3100, 3200 or 3300.
 
-Open http://localhost:3000. The first start downloads three seasons of games. That takes about two minutes, and pages fill in as it goes. After that it starts in seconds and keeps itself up to date. No API keys are needed.
+Open http://localhost:3000. The first start downloads three seasons of games. A setup screen shows the progress and opens the site once this season and today's props are in. Older seasons keep downloading while you use it. After that it starts in seconds and keeps itself up to date. No API keys are needed.
 
 ## Put it online
 

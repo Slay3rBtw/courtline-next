@@ -56,7 +56,7 @@ export const toggleLeg = (l: Leg) => slip.set((s) => (s.some((x) => legKey(x) ==
 
 /* ---------- static lookups ---------- */
 export interface Team { league: League; abbr: string; city: string; nick: string; name: string; color: string; alt: string; logo: string; conf: string; div: string }
-export interface Boot { teams: Team[]; players: [string, string, string, string, string | 0][]; seasons: Record<League, number[]>; season: Record<League, number> }
+export interface Boot { ready: boolean; teams: Team[]; players: [string, string, string, string, string | 0][]; seasons: Record<League, number[]>; season: Record<League, number> }
 export let boot: Boot = null!; const T = new Map<string, Team>();
 export const setBoot = (b: Boot) => { boot = b; T.clear(); for (const t of b.teams) T.set(`${t.league}:${t.abbr}`, t); };
 export const team = (l: League, a: string): Team => T.get(`${l}:${a}`) ?? { league: l, abbr: a, city: a, nick: a, name: a, color: '#555b60', alt: '#cccccc', logo: '', conf: '', div: '' };

@@ -7,7 +7,8 @@ import { bump, games, loadAll, loadGames, loadLines, loadPg, loadPlayers, loadTe
 
 const MIN = 60e3, H = 60 * MIN, L: League[] = ['NBA', 'NFL'];
 export const jobs: Record<string, { last: number | null; next: number | null; ms: number; error: string | null; running: boolean }> = {};
-export const loading = { active: false, step: '' };
+/** `ready` turns true once this season, the rosters and today's prices are in. Older seasons follow while the site is in use. */
+export const loading = { active: false, ready: false, step: '', done: 0, total: 0 };
 export const etDay = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
 
 /** Runs a job, then schedules the next run once it finishes, so runs never overlap. */
@@ -56,24 +57,43 @@ async function weather() {
   loadGames(todo.map((g) => g.id));
 }
 
+async function prices() {
+  let n = 0;
+  for (const l of L) n += await syncLines(l);
+  loadLines([...games.values()].filter((g) => g.state === 'pre' && g.start < Date.now() + 200 * H).map((g) => g.id));
+  if (n) bump('live');
+  log(`Prices: ${n} changes`);
+}
+async function injuries() { for (const l of L) await syncInjuries(l); loadPlayers(); bump('live'); }
+
 export async function start() {
   loadAll(); log(`Loaded ${games.size} games`);
-  if (process.env.OFFLINE === '1') return;
-  const step = async (s: string, f: () => Promise<unknown>) => { loading.step = s; try { await f(); } catch (e) { console.warn(`[startup] ${s}:`, (e as Error).message); } };
-  const have = (l: League, s: number) => (db.prepare('SELECT count(*) n FROM games WHERE league=? AND season=? AND stats=2').get(l, s) as any).n > 0;
+  if (process.env.OFFLINE === '1') { loading.ready = true; return; }
+  const step = async (s: string, f: () => Promise<unknown>) => { Object.assign(loading, { step: s, done: 0, total: 0 }); try { await f(); } catch (e) { console.warn(`[startup] ${s}:`, (e as Error).message); } };
+  const count = (done: number, total: number) => { loading.done = done; loading.total = total; };
+  const have = (l: League, s: number) => (db.prepare('SELECT count(*) n FROM games WHERE league=? AND season=? AND stats=2').get(l, s) as any).n as number;
+  const [thisNba, ...pastNba] = seasons('NBA');
+  const nba = (s: number) => step(`NBA ${s - 1}-${String(s).slice(2)} games`, async () => { const size = games.size, n = have('NBA', s); await backfillNba(s, loading.ready ? loadAll : undefined, count); if (games.size !== size || have('NBA', s) !== n) loadAll(); });
+  const rosters = () => !!db.prepare("SELECT 1 FROM players WHERE json_extract(j,'$.roster')=1 LIMIT 1").get();
   loading.active = true;
-  if (!db.prepare('SELECT 1 FROM teams LIMIT 1').get()) await step('teams', syncTeams);
-  if (!seasons('NFL').every((s) => have('NFL', s))) { await step('NFL stats', () => syncNfl()); loadAll(); }
-  if (!db.prepare("SELECT 1 FROM players WHERE json_extract(j,'$.roster')=1 LIMIT 1").get()) { for (const l of L) await step(`${l} rosters`, () => syncRosters(l)); loadAll(); }
-  for (const s of seasons('NBA')) await step(`NBA ${s - 1}-${String(s).slice(2)} games`, async () => { const n = games.size, k = (db.prepare("SELECT count(*) n FROM games WHERE stats=2").get() as any).n; await backfillNba(s, () => loadAll()); if (games.size !== n || (db.prepare("SELECT count(*) n FROM games WHERE stats=2").get() as any).n !== k) loadAll(); });
-  loading.step = 'schedule';
+  loading.ready = rosters() && have('NBA', thisNba) > 0 && have('NFL', seasons('NFL')[0]) > 0 && kvGet('job:Prop prices') != null;
+  if (!db.prepare('SELECT 1 FROM teams LIMIT 1').get()) await step('Teams', syncTeams);
+  if (!rosters()) { for (const l of L) await step(`${l} rosters`, () => syncRosters(l)); loadAll(); }
+  await nba(thisNba);
+  if (!seasons('NFL').every((s) => have('NFL', s))) { await step('NFL games and official stats', () => syncNfl()); loadAll(); }
+  if (!loading.ready) {
+    await step('Injuries', async () => { await injuries(); kvSet('job:Injuries', Date.now()); });
+    await step("Today's prop prices", async () => { await prices(); kvSet('job:Prop prices', Date.now()); });
+    loading.ready = true; bump();
+  }
   every('Scores', () => (isLive() ? 45e3 : 5 * MIN), scores);
-  every('Injuries', () => 10 * MIN, async () => { for (const l of L) await syncInjuries(l); loadPlayers(); bump('live'); }, due('Injuries', 10 * MIN));
-  every('Prop prices', () => 8 * MIN, async () => { let n = 0; for (const l of L) n += await syncLines(l); loadLines([...games.values()].filter((g) => g.state === 'pre' && g.start < Date.now() + 200 * H).map((g) => g.id)); if (n) bump('live'); log(`Prices: ${n} changes`); }, due('Prop prices', 4 * MIN));
+  every('Injuries', () => 10 * MIN, injuries, due('Injuries', 10 * MIN));
+  every('Prop prices', () => 8 * MIN, prices, due('Prop prices', 4 * MIN));
   every('Rosters and standings', () => 12 * H, async () => { await syncTeams(); for (const l of L) await syncRosters(l); loadTeams(); loadPlayers(); bump('live'); }, due('Rosters and standings', 12 * H));
   every('NFL official stats', () => 4 * H, async () => { await syncNfl([seasons('NFL')[0]]); loadGames(); loadPg(); for (const id of live.keys()) if (id.startsWith('NFL') && games.get(id)?.stats === 2) live.delete(id); bump(); }, due('NFL official stats', 4 * H));
   every('Closing prop lines', () => 3 * H, async () => { await pendingProps(); }, due('Closing prop lines', 3 * H));
   every('Weather', () => 2 * H, weather, due('Weather', 2 * H));
-  for (const l of L) for (const s of seasons(l).slice(0, 2)) await step(`${l} closing prop lines`, () => backfillProps(l, s));
-  loadLines(); bump(); loading.active = false; loading.step = '';
+  for (const s of pastNba) await nba(s);
+  for (const l of L) for (const s of seasons(l).slice(0, 2)) await step(`${l} ${s} closing prop lines`, () => backfillProps(l, s, count));
+  loadLines(); bump(); Object.assign(loading, { active: false, step: '', done: 0, total: 0 });
 }
