@@ -1,8 +1,8 @@
 import { Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { parlayDecimal, parseAmerican, toAmerican, toDecimal } from '../shared/odds.ts';
 import type { Bet, Leg } from '../shared/grade.ts';
-import { bets, go, legKey, money, odds, settings, slip, toggleLeg, ui, when } from './lib.ts';
+import { bets, go, legKey, money, odds, pct, PREVIEW, settings, slip, toggleLeg, ui, when } from './lib.ts';
 import { Book, Seg } from './ui.tsx';
 
 export function Slip() {
@@ -18,7 +18,14 @@ export function Slip() {
     <div style={{ overflowY: 'auto', flex: 1 }}>{!S.length ? <div className="empty"><h3>Your slip is empty</h3><p>Tap any price to add it. Saved bets are tracked and graded for you from the box score.</p></div> : <>
       <div className="pad" style={{ paddingBottom: 6 }}><Seg label="Bet type" v={m} on={setMode} o={[['single', 'Singles'], ['parlay', 'Parlay'], ...(same ? [['ladder', 'Ladder'] as const] : [])]} />{m === 'ladder' && <p className="sm mut" style={{ marginTop: 8 }}>One prop at several lines, each with its own stake.</p>}</div>
       {S.map((l) => <div key={legKey(l)} className="pad" style={{ borderBottom: '1px solid var(--ln2)' }}><div className="row sp" style={{ alignItems: 'start' }}><div><b>{l.label}</b><br /><span className="mut">{l.sub}</span> {l.book && <Book b={l.book} />}<br /><span className="xs dim">{when(l.start)}</span></div><button className="ic" style={{ width: 28, height: 28 }} aria-label={`Remove ${l.label}`} onClick={() => toggleLeg(l)}><X size={16} /></button></div>
-        <div className="row sp wrap" style={{ marginTop: 8 }}><label className="row xs dim">Your price <input className="in" style={{ width: 70, height: 29 }} defaultValue={l.odds ?? ''} placeholder="-110" onBlur={(e) => { const x = parseAmerican(e.target.value); upd(l, { odds: x }); e.target.value = x == null ? '' : String(x); }} /></label>{m !== 'parlay' && <Units k={legKey(l)} />}</div></div>)}</>}</div>
+        <div className="row sp wrap" style={{ marginTop: 8 }}><label className="row xs dim">Your price <input className="in" style={{ width: 70, height: 29 }} defaultValue={l.odds ?? ''} placeholder="-110" onBlur={(e) => { const x = parseAmerican(e.target.value); upd(l, { odds: x }); e.target.value = x == null ? '' : String(x); }} /></label>{m !== 'parlay' && <Units k={legKey(l)} />}</div></div>)}<Together S={S} /></>}</div>
     {S.length > 0 && <div className="pad" style={{ borderTop: '1px solid var(--ln)', display: 'grid', gap: 10 }}>{m === 'parlay' && <><div className="row sp"><span>{S.length} legs multiplied</span><b className="hd" style={{ fontSize: 24 }}>{odds(toAmerican(dec))}</b></div>{sgp && <p className="sm mut">Legs from one game affect each other, so a book will quote a different price. Type the price it gave you.</p>}<div className="row sp wrap"><label className="row xs dim">Book's price <input className="in" style={{ width: 80, height: 29 }} value={own} placeholder={toAmerican(dec) ? String(toAmerican(dec)) : ''} onChange={(e) => setOwn(e.target.value)} /></label><Units k="p" /></div>{clash && <p className="sm bad">Two legs are on the same prop. Remove one.</p>}</>}
       <div className="row sp sm"><span className="mut">Risk {risk} {risk === 1 ? 'unit' : 'units'} ({money(risk)})</span><span className="mut">Returns {ret == null ? '–' : money(ret)}</span></div><button className="btn p" disabled={bad} onClick={save}>Track {m === 'parlay' ? 'this parlay' : S.length === 1 ? 'this bet' : `${S.length} bets`}</button><p className="xs dim">CourtLine only keeps a record. Place the bet yourself at your book.</p></div>}</aside>;
+}
+/** How often these legs landed in the same game before, team by team. */
+function Together({ S }: { S: Leg[] }) {
+  const [r, set] = useState<any[] | null>(null), legs = S.filter((x) => x.kind === 'prop' && x.p && x.m && x.line != null).map((x) => ({ g: x.g, p: x.p, m: x.m, side: x.side, line: x.line })), key = JSON.stringify(legs);
+  useEffect(() => { let on = true; if (PREVIEW || legs.length < 2) { set(null); return; } fetch('/api/together', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ legs }) }).then((x) => (x.ok ? x.json() : null)).then((x) => { if (on) set(x); }, () => { if (on) set(null); }); return () => { on = false; }; }, [key]);
+  const a = (r ?? []).filter((x) => x.legs > 1 && x.n > 0); if (!a.length) return null;
+  return <div className="pad" style={{ background: 'var(--sf2)' }}><h3 style={{ marginBottom: 6 }}>Landed together before</h3>{a.map((x, i) => <div key={i} className="row sp" style={{ padding: '4px 0' }}><span className="mut">{x.legs} {x.team} legs, {x.n} shared games</span><b>{x.all} times, {pct(x.all / x.n)}</b></div>)}<p className="xs dim" style={{ marginTop: 4 }}>Games since last season in which every one of these players played, at these lines.</p></div>;
 }

@@ -59,13 +59,18 @@ export function easternToUtc(day: string, time: string): number {
 
 export const DEPTHS = ['Behind the line', '0-9 yards', '10-19 yards', '20+ yards'];
 export const GAPS = ['left end', 'left tackle', 'left guard', 'middle', 'right guard', 'right tackle', 'right end'];
-const PBP = ['game_id', 'qtr', 'play_type', 'two_point_attempt', 'complete_pass', 'pass_attempt', 'rush_attempt', 'sack', 'air_yards', 'pass_location', 'run_location', 'run_gap', 'yardline_100', 'passer_player_id', 'passing_yards', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'pass_touchdown', 'rush_touchdown', 'td_player_id', 'touchdown', 'interception', 'yards_gained', 'posteam', 'defteam', 'lateral_reception', 'lateral_rush'];
+const PBP = ['game_id', 'qtr', 'play_type', 'two_point_attempt', 'complete_pass', 'pass_attempt', 'rush_attempt', 'sack', 'air_yards', 'pass_location', 'run_location', 'run_gap', 'yardline_100', 'passer_player_id', 'passing_yards', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'pass_touchdown', 'rush_touchdown', 'td_player_id', 'touchdown', 'interception', 'yards_gained', 'posteam', 'defteam', 'lateral_reception', 'lateral_rush', 'td_player_name', 'td_team', 'home_team', 'away_team', 'game_seconds_remaining', 'total_home_score', 'total_away_score', 'home_wp'];
+
+/** Score by score, with nflverse's win probability, plus who reached the end zone first. */
+export interface NflFlow { sc: number[]; wp: number[] | null; end: number; first: { p: string; n: string; t: string; s: number } | null; tf: Record<string, { p: string; n: string; t: string; s: number }>; lead: { ch: number; tie: number; h: number; a: number; run: [string, number] } }
 
 interface PbpAcc { q: Record<string, number[]>; pz?: number[]; rz?: number[]; rg?: number[]; longCmp?: number; longRec?: number; longRush?: number; rzt?: number; rzc?: number }
 /** Zone arrays hold [attempts, completions, yards] for 4 depths x 3 directions; gap arrays hold [carries, yards] x 7. */
-export function parsePbp(text: string): Map<string, Map<string, PbpAcc>> {
+export function parsePbp(text: string, flows?: Map<string, NflFlow>): Map<string, Map<string, PbpAcc>> {
   const games = new Map<string, Map<string, PbpAcc>>();
+  const last = new Map<string, { s: number; run: number; who: string }>();
   for (const r of csv(text, PBP)) {
+    if (flows) addFlow(flows, last, r);
     if (r.two_point_attempt === '1') continue;
     const g = games.get(r.game_id) ?? games.set(r.game_id, new Map()).get(r.game_id)!;
     const P = (id: string) => g.get(id) ?? g.set(id, { q: {} }).get(id)!;
@@ -102,7 +107,22 @@ export function parsePbp(text: string): Map<string, Map<string, PbpAcc>> {
   return games;
 }
 
+function addFlow(flows: Map<string, NflFlow>, last: Map<string, { s: number; run: number; who: string }>, r: Record<string, string>) {
+  const f = flows.get(r.game_id) ?? flows.set(r.game_id, { sc: [], wp: [], end: 3600, first: null, tf: {}, lead: { ch: 0, tie: 0, h: 0, a: 0, run: ['', 0] } }).get(r.game_id)!, L = last.get(r.game_id) ?? last.set(r.game_id, { s: 0, run: 0, who: '' }).get(r.game_id)!;
+  if (r.game_seconds_remaining === '' || r.total_home_score === '') return;
+  const q = Number(r.qtr), t = q <= 4 ? 3600 - Number(r.game_seconds_remaining) : 3600 + 600 - Number(r.game_seconds_remaining), H = Number(r.total_home_score), A = Number(r.total_away_score), n = f.sc.length, h = n ? f.sc[n - 2] : 0, a = n ? f.sc[n - 1] : 0;
+  f.end = Math.max(f.end, t);
+  if (H !== h || A !== a) {
+    if (H < h || A < a) return;
+    const who = abbr('NFL', H !== h ? r.home_team : r.away_team), pts = H - h + A - a; if (who === L.who) L.run += pts; else { L.who = who; L.run = pts; } if (L.run > f.lead.run[1]) f.lead.run = [who, L.run];
+    const s = Math.sign(H - A); if (!s) f.lead.tie++; else { if (L.s && s !== L.s) f.lead.ch++; L.s = s; } f.lead.h = Math.max(f.lead.h, H - A); f.lead.a = Math.max(f.lead.a, A - H);
+    f.sc.push(t, H, A); f.wp!.push(r.home_wp === '' ? 50 : Math.round(1000 * Number(r.home_wp)) / 10);
+  }
+  if (r.touchdown === '1' && r.td_player_id && r.td_team) { const x = { p: r.td_player_id, n: r.td_player_name, t: abbr('NFL', r.td_team), s: t }; f.first ??= x; f.tf[x.t] ??= x; }
+}
+
 const N = (s: string | undefined) => (s === '' || s == null ? 0 : Number(s));
+const r2 = (x: number) => Math.round(x * 100) / 100;
 export function buildNfl(stats: string, snaps: string | null, pbp: Map<string, Map<string, PbpAcc>> | null, idOf: (g: string) => string, pfrOf: (g: string) => string | undefined, homeOf: (gid: string) => string | undefined, gsisOf?: (pfr: string) => string | undefined): { gid: string; row: PgRow }[] {
   const sn = new Map<string, [number, number]>();
   if (snaps) for (const r of csv(snaps)) sn.set(`${r.game_id}|${r.pfr_player_id}`, [Number(r.offense_snaps), Math.round(Number(r.offense_pct) * 100)]);
@@ -116,7 +136,9 @@ export function buildNfl(stats: string, snaps: string | null, pbp: Map<string, M
       rushAtt: N(r.carries), rushYds: N(r.rushing_yards), rushTd: N(r.rushing_tds), rec: N(r.receptions), tgts: N(r.targets), recYds: N(r.receiving_yards), recTd: N(r.receiving_tds),
       airYds: N(r.receiving_air_yards), tshare: r.target_share ? Math.round(Number(r.target_share) * 1000) / 10 : 0, atd: N(r.rushing_tds) + N(r.receiving_tds) + tdx,
       fpts: Math.round(N(r.fantasy_points_ppr) * 10) / 10,
+      epaP: r2(N(r.passing_epa)), epaR: r2(N(r.rushing_epa)), epaC: r2(N(r.receiving_epa)), yac: N(r.receiving_yards_after_catch), ays: Math.round(N(r.air_yards_share) * 1000) / 10, pAir: N(r.passing_air_yards), fdC: N(r.receiving_first_downs), fdR: N(r.rushing_first_downs),
     };
+    if (r.passing_cpoe) s.cpoe = r2(N(r.passing_cpoe));
     if (r.position === 'K') { s.fgm = N(r.fg_made); s.fga = N(r.fg_att); s.xpm = N(r.pat_made); s.kpts = s.fgm * 3 + s.xpm; }
     const pfr = pfrOf(r.player_id), k = pfr ? sn.get(`${r.game_id}|${pfr}`) : undefined;
     // Kickers play no offensive snaps, so a zero there must not read as "did not play".
@@ -143,7 +165,7 @@ export function buildNfl(stats: string, snaps: string | null, pbp: Map<string, M
     if (!(Number(r.offense_snaps) > 0) || !['QB', 'RB', 'FB', 'WR', 'TE'].includes(r.position) || seen.has(`${r.game_id}|${r.pfr_player_id}`)) continue;
     const id = gsisOf(r.pfr_player_id); if (!id) continue;
     const s: StatLine = { snaps: Number(r.offense_snaps), snapPct: Math.round(Number(r.offense_pct) * 100), q: {} };
-    for (const k of ['cmp', 'passAtt', 'passYds', 'passTd', 'int', 'sk', 'rushAtt', 'rushYds', 'rushTd', 'rec', 'tgts', 'recYds', 'recTd', 'airYds', 'tshare', 'atd', 'fpts', 'longCmp', 'longRec', 'longRush', 'rzt', 'rzc']) s[k] = 0;
+    for (const k of ['cmp', 'passAtt', 'passYds', 'passTd', 'int', 'sk', 'rushAtt', 'rushYds', 'rushTd', 'rec', 'tgts', 'recYds', 'recTd', 'airYds', 'tshare', 'atd', 'fpts', 'epaP', 'epaR', 'epaC', 'yac', 'ays', 'pAir', 'fdC', 'fdR', 'longCmp', 'longRec', 'longRush', 'rzt', 'rzc']) s[k] = 0;
     for (const f of ['passYds', 'cmp', 'passAtt', 'passTd', 'rushYds', 'rushAtt', 'recYds', 'rec', 'atd']) s.q![f] = [0, 0, 0, 0, 0];
     const team = abbr('NFL', r.team), opp = abbr('NFL', r.opponent);
     out.push({ gid: r.game_id, row: { player: idOf(id), team, opp, home: homeOf(r.game_id) === team ? 1 : 0, s, name: r.player, pos: r.position } });

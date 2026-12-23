@@ -80,7 +80,7 @@ export async function start() {
   if (!db.prepare('SELECT 1 FROM teams LIMIT 1').get()) await step('Teams', syncTeams);
   if (!rosters()) { for (const l of L) await step(`${l} rosters`, () => syncRosters(l)); loadAll(); }
   await nba(thisNba);
-  if (!seasons('NFL').every((s) => have('NFL', s))) { await step('NFL games and official stats', () => syncNfl()); loadAll(); }
+  if (!seasons('NFL').every((s) => have('NFL', s) && kvGet(`nfl:${s}`) === 2)) { await step('NFL games and official stats', () => syncNfl()); loadAll(); }
   if (!loading.ready) {
     await step('Injuries', async () => { await injuries(); kvSet('job:Injuries', Date.now()); });
     await step("Today's prop prices", async () => { await prices(); kvSet('job:Prop prices', Date.now()); });

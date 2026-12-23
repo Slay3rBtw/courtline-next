@@ -7,13 +7,14 @@ import { ago, boot, day, field, go, longName, logo, mean, median, num, odds, ord
 import { A, Book, Def, Empty, Face, Fail, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Rk, Seg, Switch, TeamFace, tint, tLink, useReveal } from '../ui.tsx';
 import { BarLog, GapMap, Lines, PassMap, Radar, Shots, Spread, Trend, TY, ZoneMap, ZoneMatch } from '../charts.tsx';
 import { propLeg } from './props.tsx';
+import { FloorTime, Form, HexCard, Profile, Snapshot } from './more.tsx';
 
 type Log = any; type Q = Record<string, string>;
 export const hit = (v: number[], line: number): [number, number, number] => [v.filter((x) => x > line).length, v.filter((x) => x < line).length, v.length];
 const NUMC = (l: League) => (l === 'NBA' ? [['min', 'MIN'], ['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK'], ['tov', 'TO'], ['fg', 'FG'], ['tp', '3P'], ['ft', 'FT'], ['pf', 'PF'], ['pm', '+/−']] : [['snapPct', 'SNAP%'], ['passYds', 'PASS'], ['passTd', 'P TD'], ['int', 'INT'], ['rushAtt', 'CAR'], ['rushYds', 'RUSH'], ['tgts', 'TGT'], ['rec', 'REC'], ['recYds', 'REC YDS'], ['atd', 'TD']]);
 const cell = (s: any, k: string) => (k === 'fg' ? `${s.fgm}-${s.fga}` : k === 'tp' ? `${s.tpm}-${s.tpa}` : k === 'ft' ? `${s.ftm}-${s.fta}` : k === 'pm' ? (s.pm == null ? '–' : sgn(s.pm, 0)) : k === 'min' ? Math.round(s.min) : num(s[k]));
 const vals = (a: Log[], l: League, k: string) => a.map((g) => statValue(l, g.s, k)).filter((v): v is number => v != null);
-const DEF: Q = { m: '', per: '', side: 'over', w: '', line: '', loc: '', opp: '', min: '', wo: '', rest: '', res: '', sp: '', sn: '', dv: '', df: '', pc: '' }, FK = ['loc', 'opp', 'min', 'wo', 'rest', 'res', 'sp', 'sn', 'dv', 'df', 'pc'], CLEAR = Object.fromEntries(FK.map((k) => [k, '']));
+const DEF: Q = { m: '', per: '', side: 'over', w: '', line: '', loc: '', opp: '', min: '', wo: '', rest: '', res: '', sp: '', sn: '', dv: '', df: '', pc: '', v: '' }, FK = ['loc', 'opp', 'min', 'wo', 'rest', 'res', 'sp', 'sn', 'dv', 'df', 'pc'], CLEAR = Object.fromEntries(FK.map((k) => [k, '']));
 
 /** Does one past game pass the filters? Kept pure so each suggestion can be scored before it is clicked. */
 const passes = (g: Log, q: Q, l: League, base: string, ranks: any) => {
@@ -42,7 +43,7 @@ function PlayerList({ l, id }: { l: League; id: string }) {
 }
 
 function Research({ id, l }: { id: string; l: League }) {
-  const { d, err, retry } = useApi(`player/${id}`), st = settings.use(), [q, set] = useQuery(DEF), [more, setMore] = useState(false), wide = useMedia('(min-width:1241px)'), phone = useMedia('(max-width:600px)'), rail = useReveal(`${id}${q.m}${!d}`);
+  const { d, err, retry } = useApi(`player/${id}`), mo = useApi(`more/${id}`), st = settings.use(), [q, set] = useQuery(DEF), [more, setMore] = useState(false), wide = useMedia('(min-width:1241px)'), phone = useMedia('(max-width:600px)'), rail = useReveal(`${id}${q.m}${!d}`);
   const mks = useMemo(() => { if (!d) return []; const has = new Set(d.props.map((p: any) => splitKey(p.m).base)); return marketsFor(l).filter((m) => (!m.pos || m.pos.includes(d.player.pos) || has.has(m.key)) && (l === 'NBA' || d.logs.length === 0 || d.logs.some((g: Log) => statValue(l, g.s, m.key)) || has.has(m.key))).sort((a, b) => Number(has.has(b.key)) - Number(has.has(a.key))); }, [d]);
   const base = q.m ? splitKey(q.m).base : mks[0]?.key ?? 'pts';
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName) || !mks.length || !e.shiftKey) return; const k = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (k) { e.preventDefault(); const i = mks.findIndex((m) => m.key === base); set({ m: mks[(i + k + mks.length) % mks.length].key, line: '' }); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
@@ -53,6 +54,7 @@ function Research({ id, l }: { id: string; l: League }) {
   const f = all.filter((x) => passes(x, q, l, base, d.ranks)), W: [string, string, Log[]][] = [['5', 'L5', f.slice(-5)], ['10', 'L10', f.slice(-10)], ['15', 'L15', f.slice(-15)], ['20', 'L20', f.slice(-20)], ['30', 'L30', f.slice(-30)], ['szn', `${seasonName(l, d.season)}`, f.filter((x) => x.sn === d.season)], ...(d.opp ? [['h2h', `vs ${d.opp}`, f.filter((x) => x.opp === d.opp)] as [string, string, Log[]]] : []), ['all', 'All', f]], wk = W.some((x) => x[0] === q.w) ? q.w : String(phone ? Math.min(10, st.win) : st.win), win = (W.find((x) => x[0] === wk) ?? W[3])[2];
   const wv = vals(win, l, mk), h = hit(wv, line), missing = win.length - wv.length, cur = all.filter((x) => x.sn === d.season), nf = FK.filter((k) => q[k]).length, best = prop?.[side], imp = best ? impliedProb(best.a) : null, rate = h[2] ? h[so] / h[2] : null;
   const gr = prop?.gr ?? d.grades[base], T = team(l, P.team), O = d.opp ? team(l, d.opp) : null, parts = market(l, base)!.stats, combo = parts.length > 1 && !per && st.stack, strips = st.strip ? (l === 'NBA' ? ['Min', 'Usg'] : ['Snap%']) : [];
+  const field2 = l === 'NFL' && (d.zones?.pz?.some((x: number) => x) || (d.zones?.rg?.some((x: number) => x) && /QB|RB|FB/.test(P.pos))), TABS: [string, string][] = [['', 'Overview'], ['profile', 'Profile'], ...(l === 'NBA' ? [['shots', 'Shooting'], ['floor', 'Floor time']] : field2 ? [['shots', 'Field maps']] : []) as [string, string][], ['splits', d.opp ? 'Splits and opponent' : 'Splits'], ['team', 'Role and teammates']], tab = TABS.some((t) => t[0] === q.v) ? q.v : '';
   const flt = <Filters q={q} set={set} d={d} l={l} base={base} mk={mk} line={line} so={so} all={all} nf={nf} />;
   return <div className="stack">
     <section className="hero" style={field(T)}>
@@ -65,8 +67,9 @@ function Research({ id, l }: { id: string; l: League }) {
         <div className="c" style={{ minWidth: 150, marginLeft: 'auto' }}><div className="cap">Hit rate</div><div className={`big ${rate == null ? 'dim' : rate >= 0.55 ? 'good' : rate <= 0.45 ? 'bad' : ''}`}>{pct(rate)}</div><div className="xs mut">{h[so]} of {h[2]}{imp != null && <>, price needs {pct(imp)}</>}</div></div>
         {gr && <div className="c"><div className="cap" style={{ marginBottom: 4 }}>Matchup</div><Grade g={gr} side={side} opp={d.opp} big /></div>}</div>
       {P.inj && <div className="xs mut el" style={{ padding: '6px 14px', borderTop: '1px solid var(--ln2)' }} title={P.inj.note}><b className="bad">{P.inj.status}{P.inj.part ? `, ${P.inj.part}` : ''}.</b> {P.inj.note}</div>}
+      <div className="tabs" style={{ borderTop: '1px solid var(--ln)', borderBottom: 0, padding: '0 4px' }} role="tablist" aria-label="Research">{TABS.map(([k, n]) => <button key={k} role="tab" aria-selected={k === tab} onClick={() => set({ v: k })}>{n}</button>)}</div>
     </section>
-    <section className={`card ${so ? 'flip' : ''}`} style={{ overflow: 'hidden' }}>
+    {tab === '' && <section className={`card ${so ? 'flip' : ''}`} style={{ overflow: 'hidden' }}>
       <div className="work"><div style={{ minWidth: 0 }}>
         <div className="wins" role="group" aria-label="Games shown">{W.map(([k, n, a]) => { const x = hit(vals(a, l, mk), line), r = x[2] ? x[so] / x[2] : null; return <button key={k} aria-pressed={k === wk} onClick={() => set({ w: k })}><span className="cap">{n}</span><b className={`noflip ${r == null ? 'dim' : r >= 0.6 ? 'up' : r <= 0.4 ? 'dn' : ''}`}>{pct(r)}</b><span className="xs dim">{x[2] ? `${x[so]}/${x[2]}` : 'none'}</span></button>; })}</div>
         <div className="row wrap sp" style={{ padding: '9px 13px 0', gap: '8px 14px' }}><div className="row wrap" style={{ gap: 8 }}>{supportsPeriods(l, base) && <Seg label="Period" v={per} on={(v) => set({ per: v, m: base, line: '' })} o={PERIODS.map((p) => [p.key, p.key ? p.label : 'Game'] as const)} />}</div><div className="row wrap" style={{ gap: 13 }}><Switch on={st.closes} set={(v) => settings.set((s) => ({ ...s, closes: v }))} title="The number the book closed at that night">Closing lines</Switch>{parts.length > 1 && !per && <Switch on={st.stack} set={(v) => settings.set((s) => ({ ...s, stack: v }))}>Stack</Switch>}<Switch on={st.strip} set={(v) => settings.set((s) => ({ ...s, strip: v }))}>{l === 'NBA' ? 'Minutes and usage' : 'Snaps'}</Switch>{!wide && <button className={`btn${nf ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={14} />Filters{nf ? ` · ${nf}` : ''}</button>}</div></div>
@@ -75,18 +78,18 @@ function Research({ id, l }: { id: string; l: League }) {
           d={win.map((x) => { const v = statValue(l, x.s, mk), c = x.c[mk]; return { v, key: x.g, img: logo(l, x.opp), top: `${x.h ? '' : '@'}${x.opp}`, bot: l === 'NFL' ? `W${x.wk}` : day(x.t, { month: 'numeric', day: 'numeric' }), close: c?.[0] ?? null, b2b: l === 'NBA' && x.rest === 0, parts: combo ? parts.map((k) => ({ n: market(l, k)?.short.slice(0, 3).toLowerCase() ?? k, v: x.s[k] ?? 0 })) : undefined, strip: l === 'NBA' ? [x.s.min, x.u] : [x.s.snapPct ?? null], href: () => go(gLink(x.g)), tip: <LogTip x={x} v={v} c={c} l={l} mk={mk} mates={d.mates} /> }; })} />}</div>
         <Strip win={win} cur={cur} l={l} mk={mk} P={P} /><Covers win={win} mk={mk} l={l} so={so} missing={missing} /></div>
         {(wide || more) && flt}</div>
-    </section>
+    </section>}
     <div className="grid12">
-      <Prices d={d} prop={prop} mk={mk} l={l} P={P} line={line} setLine={setLine} />
-      <Outcome v={wv} line={line} prop={prop} so={so} model={prop?.model} d={d} l={l} f={all} mk={mk} base={base} />
-      <Matchup d={d} l={l} base={base} gr={gr} side={side} />
-      {l === 'NBA' ? <ShotCards d={d} id={id} l={l} /> : <FieldCards d={d} />}
-      <Splits d={d} l={l} mk={mk} base={base} line={line} so={so} q={q} set={set} />
-      <SimilarCard d={d} l={l} mk={mk} so={so} />
-      <Mates d={d} l={l} mk={mk} line={line} so={so} />
-      <Role d={d} l={l} mk={mk} base={base} cur={cur} />
-      <Allows d={d} l={l} base={base} />
-      <LogCard a={[...f].reverse()} l={l} mk={mk} line={line} so={so} />
+      {tab === '' && <><Prices d={d} prop={prop} mk={mk} l={l} P={P} line={line} setLine={setLine} />
+        <Outcome v={wv} line={line} prop={prop} so={so} model={prop?.model} d={d} l={l} f={all} mk={mk} base={base} />
+        <Matchup d={d} l={l} base={base} gr={gr} side={side} />
+        <Form d={d} l={l} mk={mk} line={line} /><Snapshot m={mo.d} l={l} open={() => set({ v: 'profile' })} />
+        <LogCard a={[...f].reverse()} l={l} mk={mk} line={line} so={so} /></>}
+      {tab === 'profile' && <Profile m={mo.d} l={l} d={d} />}
+      {tab === 'shots' && (l === 'NBA' ? <ShotCards d={d} id={id} l={l} /> : <FieldCards d={d} />)}
+      {tab === 'floor' && <FloorTime m={mo.d} d={d} />}
+      {tab === 'splits' && <><Splits d={d} l={l} mk={mk} base={base} line={line} so={so} q={q} set={(p: Q) => set({ ...p, v: '' })} /><SimilarCard d={d} l={l} mk={mk} so={so} /><Allows d={d} l={l} base={base} /></>}
+      {tab === 'team' && <><Mates d={d} l={l} mk={mk} line={line} so={so} /><Role d={d} l={l} mk={mk} base={base} cur={cur} /></>}
     </div>
   </div>;
 }
@@ -169,9 +172,10 @@ function Matchup({ d, l, base, gr, side }: any) {
 function ShotCards({ d, id, l }: any) {
   const z = d.zones, opp = d.opp ? team(l, d.opp) : null, [mode, setMode] = useState(z.opp ? 'match' : 'own'), [sn, setSn] = useState<number>(d.season), [n, setN] = useState('20'), s = useApi<number[][]>(`shots/${id}/${sn}`), days = [...new Set((s.d ?? []).map((x) => x[6]))], keep = new Set(n === 'all' ? days : days.slice(-Number(n))), a = (s.d ?? []).filter((x) => keep.has(x[6])), mk = a.filter((x) => x[2]).length;
   const T = TY.map((t, i) => ({ t, m: z.t[i * 2], a: z.t[i * 2 + 1], lg: z.lg.t[i * 2] / z.lg.t[i * 2 + 1], o: z.opp ? z.opp.t[i * 2] / Math.max(1, z.opp.t[i * 2 + 1]) : null, rk: z.opp?.rk.t[i] })).filter((x) => x.a > 0).sort((x, y) => y.a - x.a), tot = T.reduce((q, x) => q + x.a, 0);
-  return <><Card t="Shooting zones" w="w4 fillh" className="noflip" r={<Seg label="Zones" v={mode} on={setMode} o={[...(z.opp ? [['match', `vs ${d.opp}`] as const] : []), ['own', 'Accuracy']]} />}><div className="pad">{!z.n ? <Empty t="No games yet" /> : mode === 'match' && z.opp ? <ZoneMatch z={z.z} opp={z.opp} name={opp!.nick} /> : <ZoneMap z={z.z} lg={z.lg.z} label="Shooting by zone" />}<p className="xs dim" style={{ marginTop: 8 }}>{mode === 'match' && z.opp ? `Share of shots, then where ${opp!.nick} rank at defending that spot. Green spots are soft, red are tough.` : 'Green is above the league average from there, red is below.'}</p></div></Card>
-    <Card t="Shot chart" w="w4 fillh" className="noflip" r={<span className="row"><Seg label="Games" v={n} on={setN} o={[['5', '5'], ['20', '20'], ['all', 'All']]} /><select aria-label="Season" value={sn} onChange={(e) => setSn(Number(e.target.value))} style={{ height: 28 }}>{boot.seasons.NBA.map((x) => <option key={x} value={x}>{seasonName(l, x)}</option>)}</select></span>}><div className="pad">{!s.d ? <Load h={230} /> : a.length ? <Shots d={a} /> : <Empty t="No shots recorded" />}<p className="xs dim" style={{ marginTop: 8 }}>{a.length ? `${mk} of ${a.length} made (${pct(mk / a.length, 1)}).` : ''} <span className="up">●</span> made <span className="dn b">×</span> missed</p></div></Card>
-    <Card t="Shot types" w="w4 fillh" className="noflip" r={<span className="xs dim">{seasonName(l, d.season)}</span>}>{T.length ? <div className="tw"><table className="tight"><thead><tr><th>Type</th><th>Share</th><th>FG%</th>{z.opp ? <><th>{d.opp} allows</th><th>Def rank</th></> : <th>League</th>}</tr></thead><tbody>{T.slice(0, 8).map((x) => <tr key={x.t}><td>{x.t}</td><td><span className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>{pct(x.a / tot)}</span></td><td><span className="heat" style={tint(x.a < 8 ? 0 : (x.m / x.a - x.lg) / 0.15)}>{pct(x.m / x.a)}</span></td>{z.opp ? <><td className="mut">{pct(x.o)}</td><td><Def d={[x.rk, null]} l={l} /></td></> : <td className="mut">{pct(x.lg)}</td>}</tr>)}</tbody></table></div> : <Empty t="No games yet" />}<div className="src">From play-by-play. The NBA's own play types (pick and roll, isolation) are not available to us.</div></Card></>;
+  return <><Card t="Shooting zones" w="w6 fillh" className="noflip" r={<Seg label="Zones" v={mode} on={setMode} o={[...(z.opp ? [['match', `vs ${d.opp}`] as const] : []), ['own', 'Accuracy']]} />}><div className="pad">{!z.n ? <Empty t="No games yet" /> : mode === 'match' && z.opp ? <ZoneMatch z={z.z} opp={z.opp} name={opp!.nick} /> : <ZoneMap z={z.z} lg={z.lg.z} label="Shooting by zone" />}<p className="xs dim" style={{ marginTop: 8 }}>{mode === 'match' && z.opp ? `Share of shots, then where ${opp!.nick} rank at defending that spot. Green spots are soft, red are tough.` : 'Green is above the league average from there, red is below.'}</p></div></Card>
+    <Card t="Shot chart" w="w6 fillh" className="noflip" r={<span className="row"><Seg label="Games" v={n} on={setN} o={[['5', '5'], ['20', '20'], ['all', 'All']]} /><select aria-label="Season" value={sn} onChange={(e) => setSn(Number(e.target.value))} style={{ height: 28 }}>{boot.seasons.NBA.map((x) => <option key={x} value={x}>{seasonName(l, x)}</option>)}</select></span>}><div className="pad">{!s.d ? <Load h={230} /> : a.length ? <Shots d={a} /> : <Empty t="No shots recorded" />}<p className="xs dim" style={{ marginTop: 8 }}>{a.length ? `${mk} of ${a.length} made (${pct(mk / a.length, 1)}).` : ''} <span className="up">●</span> made <span className="dn b">×</span> missed</p></div></Card>
+    <HexCard s={s.d} zones={z} />
+    <Card t="Shot types" w="w6 fillh" className="noflip" r={<span className="xs dim">{seasonName(l, d.season)}</span>}>{T.length ? <div className="tw"><table className="tight"><thead><tr><th>Type</th><th>Share</th><th>FG%</th>{z.opp ? <><th>{d.opp} allows</th><th>Def rank</th></> : <th>League</th>}</tr></thead><tbody>{T.slice(0, 8).map((x) => <tr key={x.t}><td>{x.t}</td><td><span className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>{pct(x.a / tot)}</span></td><td><span className="heat" style={tint(x.a < 8 ? 0 : (x.m / x.a - x.lg) / 0.15)}>{pct(x.m / x.a)}</span></td>{z.opp ? <><td className="mut">{pct(x.o)}</td><td><Def d={[x.rk, null]} l={l} /></td></> : <td className="mut">{pct(x.lg)}</td>}</tr>)}</tbody></table></div> : <Empty t="No games yet" />}<div className="src">From play-by-play. The NBA's own play types (pick and roll, isolation) are not available to us.</div></Card></>;
 }
 function FieldCards({ d }: any) {
   const z = d.zones, qb = d.player.pos === 'QB', pass = z.pz.some((x: number) => x), run = z.rg.some((x: number) => x) && /QB|RB|FB/.test(d.player.pos), o = d.opp ? team('NFL', d.opp).nick : null; if (!pass && !run) return null; const w = pass && z.opp && run ? 'w4' : pass && z.opp ? 'w6' : pass && run ? 'w6' : 'w12';

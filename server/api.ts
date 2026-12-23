@@ -2,6 +2,7 @@ import express, { type Request, type Response } from 'express';
 import type { League } from '../shared/markets.ts';
 import * as A from './analytics.ts';
 import { db, kvGet } from './db.ts';
+import * as X from './deep.ts';
 import { health } from './http.ts';
 import { seasons } from './ingest.ts';
 import { etDay, jobs, loading } from './jobs.ts';
@@ -75,6 +76,17 @@ api.get('/status', (_r, w) => {
   }));
   w.json({ ...c, version, now: Date.now(), loading, jobs, health, unmatched: { NBA: kvGet('unmatched:NBA') ?? [], NFL: kvGet('unmatched:NFL') ?? [] }, live: [...live.keys()] });
 });
+api.get('/flow/:id', send(url, (r) => { const g = games.get(String(r.params.id)); return g ? { game: A.gameCard(g), flow: X.flowOf(g.id) } : null; }));
+api.get('/more/:id', send(url, (r) => X.more(String(r.params.id))));
+api.get('/advanced/:league/:season', send(url, (r) => { const l = lg(r); return X.advanced(l, sn(r, l)); }));
+api.get('/lineups/:team', send(url, (r) => (teams.has(`NBA:${r.params.team}`) ? X.lineups(String(r.params.team), season('NBA')) : null)));
+api.get('/firsts/:league', send(url, (r) => X.firsts(lg(r))));
+api.get('/refs/:league/:season', send(url, (r) => { const l = lg(r); return X.refs(l, r.params.season === 'all' ? 0 : sn(r, l)); }));
+api.get('/pairs/:id', send(url, (r) => X.pairs(String(r.params.id))));
+api.get('/power/:league', send(url, (r) => X.power(lg(r))));
+api.get('/quarters/:league', send(url, (r) => { const l = lg(r); return X.quarters(l, season(l)); }));
+api.get('/sheet/:league', send(url, (r) => X.sheet(lg(r))));
+api.post('/together', express.json({ limit: '50kb' }), (r, w) => { const a = (Array.isArray(r.body?.legs) ? r.body.legs.slice(0, 15) : []).filter((x: any) => x && typeof x.p === 'string' && typeof x.m === 'string' && Number.isFinite(x.line)).map((x: any) => ({ g: String(x.g), p: x.p, m: x.m, side: x.side === 'under' ? 'under' : 'over', line: Number(x.line) })); w.json(X.together(a)); });
 api.get('/loading', (_r, w) => { w.setHeader('Cache-Control', 'no-store'); w.json(loading); });
 /** Results for saved bets: game state, the player's line, and the closing number to compare your price against. */
 api.post('/track', express.json({ limit: '200kb' }), (r, w) => {

@@ -1,8 +1,9 @@
 import type { League } from '../shared/markets.ts';
 import { db, kvGet, kvSet, tx } from './db.ts';
 import { getJson, pool } from './http.ts';
+import { parseFlow } from './flow.ts';
 import { parseOdds, parseSummary, type PgRow } from './nba.ts';
-import { buildNfl, csv, nflFile, parsePbp, parseSchedule } from './nfl.ts';
+import { buildNfl, csv, nflFile, parsePbp, parseSchedule, type NflFlow } from './nfl.ts';
 import { bovadaEvents, bovadaProps, espnProps, findEvent, kambiEvents, kambiProps, type BookResult } from './props.ts';
 import { abbr, normName } from './teams.ts';
 
@@ -14,6 +15,8 @@ const now = () => Date.now();
 /** ESPN season year: NBA 2027 means 2026-27, NFL 2026 means the 2026 season. */
 export const currentSeason = (l: League, d = new Date()) => (l === 'NBA' ? (d.getUTCMonth() >= 8 ? d.getUTCFullYear() + 1 : d.getUTCFullYear()) : d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1);
 const KEEP = Math.max(1, Number(process.env.SEASONS || 3));
+/** Raised when finished games need reading again because more is taken from them. */
+const NBA_V = 2, NFL_V = 2;
 export const seasons = (l: League) => Array.from({ length: KEEP }, (_, i) => currentSeason(l) - i);
 
 const q = {
@@ -29,6 +32,7 @@ const q = {
     l0=COALESCE(lines.l0,excluded.l0),o0=COALESCE(lines.o0,excluded.o0),u0=COALESCE(lines.u0,excluded.u0),ts=excluded.ts`),
   cur: db.prepare('SELECT line,o,u FROM lines WHERE game=? AND player=? AND market=? AND book=?'),
   hist: db.prepare('INSERT OR REPLACE INTO hist VALUES(?,?,?,?,?,?,?,?)'),
+  flow: db.prepare('INSERT OR REPLACE INTO flow VALUES(?,?)'),
   alt: db.prepare('INSERT OR REPLACE INTO alts VALUES(?,?,?,?,?)'),
 };
 
@@ -134,12 +138,13 @@ export async function ingestNbaGame(id: string) {
   const p = parseSummary(d);
   if (!p.rows.some((r) => r.s.min > 0)) return 0;
   const od = parseOdds(d.pickcenter);
-  const g = db.prepare('SELECT start FROM games WHERE id=?').get(id) as any;
+  const g = db.prepare('SELECT start FROM games WHERE id=?').get(id) as any, fl = parseFlow(d, p.rows);
   const c = d.header.competitions[0], hs = Number(c.competitors.find((x: any) => x.homeAway === 'home').score), as = Number(c.competitors.find((x: any) => x.homeAway === 'away').score);
   tx(() => {
     putRows(id, p.rows, g.start, 'NBA');
     for (const s of p.shots) q.shots.run(id, s.player, JSON.stringify(s.d.map((x) => [x[0], x[1], x[2], x[3], x[4], x[6]])));
-    db.prepare("UPDATE games SET stats=2, hs=?, aws=?, odds=COALESCE(?,odds), j=json_patch(COALESCE(j,'{}'),?) WHERE id=?").run(hs, as, od ? JSON.stringify(od) : null, JSON.stringify({ q: p.q, tm: p.team, mis: p.mismatches, refs: d.gameInfo?.officials?.map((o: any) => o.displayName) ?? [], att: d.gameInfo?.attendance ?? null }), id);
+    db.prepare("UPDATE games SET stats=2, hs=?, aws=?, odds=COALESCE(?,odds), j=json_patch(COALESCE(j,'{}'),?) WHERE id=?").run(hs, as, od ? JSON.stringify(od) : null, JSON.stringify({ q: p.q, tm: p.team, mis: p.mismatches, refs: d.gameInfo?.officials?.map((o: any) => o.displayName) ?? [], att: d.gameInfo?.attendance ?? null, v: NBA_V }), id);
+    if (fl) q.flow.run(id, JSON.stringify(fl));
   });
   return 1;
 }
@@ -204,7 +209,7 @@ export async function syncLines(l: League, hours = l === 'NBA' ? 40 : 168) {
 
 export async function backfillNba(season: number, onProgress?: () => void, onEach?: (done: number, total: number) => void) {
   await nbaSchedule(season);
-  const todo = db.prepare("SELECT id FROM games WHERE league='NBA' AND season=? AND state='post' AND stype IN (2,3,5) AND stats<2 ORDER BY start DESC").all(season) as any[];
+  const todo = db.prepare("SELECT id FROM games WHERE league='NBA' AND season=? AND state='post' AND stype IN (2,3,5) AND (stats<2 OR COALESCE(json_extract(j,'$.v'),1)<?) ORDER BY start DESC").all(season, NBA_V) as any[];
   log(`NBA ${season}: ${todo.length} games to load`);
   let n = 0;
   await pool(todo, 8, async (g) => { await ingestNbaGame(g.id); n++; onEach?.(n, todo.length); if (n % 100 === 0) { log(`NBA ${season}: ${n}/${todo.length}`); onProgress?.(); } });
@@ -230,23 +235,41 @@ export async function syncNfl(list = seasons('NFL')) {
     }
   });
   for (const s of list) {
-    if (s !== currentSeason('NFL') && kvGet(`nfl:${s}`)) continue;
+    if (s !== currentSeason('NFL') && kvGet(`nfl:${s}`) === NFL_V) continue;
     const [st, sn, pb] = await Promise.all([nflFile(`stats_player/stats_player_week_${s}.csv`), nflFile(`snap_counts/snap_counts_${s}.csv`).catch(() => null), nflFile(`pbp/play_by_play_${s}.csv.gz`).catch(() => null)]);
     const tm = new Map<string, any>();
     for (const r of csv(await nflFile(`stats_team/stats_team_week_${s}.csv`), ['game_id', 'team', 'passing_epa', 'rushing_epa', 'passing_first_downs', 'rushing_first_downs', 'receiving_first_downs', 'penalties', 'penalty_yards', 'def_sacks', 'def_interceptions', 'passing_yards', 'rushing_yards', 'attempts', 'carries', 'passing_interceptions', 'fumbles_lost_total'])) {
       const n = (x: string) => Number(x) || 0;
       (tm.get(r.game_id) ?? tm.set(r.game_id, {}).get(r.game_id))[abbr('NFL', r.team)] = { pepa: Math.round(n(r.passing_epa) * 100) / 100, repa: Math.round(n(r.rushing_epa) * 100) / 100, fd: n(r.passing_first_downs) + n(r.rushing_first_downs), pen: n(r.penalties), sacks: n(r.def_sacks), to: n(r.passing_interceptions) + n(r.fumbles_lost_total), pass: n(r.passing_yards), rush: n(r.rushing_yards), att: n(r.attempts), car: n(r.carries) };
     }
-    const rows = buildNfl(st, sn, pb ? parsePbp(pb) : null, (g) => `NFL:${ids.get(g) ?? g}`, (g) => pfr.get(g), (g) => home.get(g), (x) => gsis.get(x));
+    const flows = new Map<string, NflFlow>(), rows = buildNfl(st, sn, pb ? parsePbp(pb, flows) : null, (g) => `NFL:${ids.get(g) ?? g}`, (g) => pfr.get(g), (g) => home.get(g), (x) => gsis.get(x));
     tx(() => {
       for (const { gid, row } of rows) {
         const g = eid.get(gid);
         if (g) putRows(`NFL:${g.eid}`, [row], g.start, 'NFL');
       }
       for (const [gid, t] of tm) { const g = eid.get(gid); if (g) db.prepare("UPDATE games SET j=json_patch(j,?) WHERE id=?").run(JSON.stringify({ tm: t }), `NFL:${g.eid}`); }
+      for (const [gid, f] of flows) {
+        const g = eid.get(gid), n = f.sc.length; if (!g || g.hs == null || f.sc[n - 2] !== g.hs || f.sc[n - 1] !== g.as) continue;
+        const own = <T extends { p: string } | null>(x: T): T => (x ? { ...x, p: `NFL:${ids.get(x.p) ?? x.p}` } : x); f.first = own(f.first); for (const t of Object.keys(f.tf)) f.tf[t] = own(f.tf[t]);
+        q.flow.run(`NFL:${g.eid}`, JSON.stringify(f));
+      }
       db.prepare("UPDATE games SET stats=2 WHERE league='NFL' AND season=? AND id IN (SELECT DISTINCT game FROM pg)").run(s);
     });
-    if (s !== currentSeason('NFL')) kvSet(`nfl:${s}`, 1);
+    kvSet(`nfl:${s}`, NFL_V);
     log(`NFL ${s}: ${rows.length} player games`);
+  }
+  await syncNgs(list, (g) => `NFL:${ids.get(g) ?? g}`).catch((e) => console.warn('[tracking]', (e as Error).message));
+}
+/** Season totals from the NFL's player tracking, published for players with enough attempts. */
+const NGS: Record<string, string[]> = {
+  receiving: ['avg_cushion', 'avg_separation', 'avg_intended_air_yards', 'percent_share_of_intended_air_yards', 'avg_yac', 'avg_expected_yac', 'avg_yac_above_expectation', 'catch_percentage', 'targets'],
+  rushing: ['efficiency', 'percent_attempts_gte_eight_defenders', 'avg_time_to_los', 'rush_yards_over_expected', 'rush_yards_over_expected_per_att', 'rush_pct_over_expected', 'rush_attempts'],
+  passing: ['avg_time_to_throw', 'avg_completed_air_yards', 'avg_intended_air_yards', 'aggressiveness', 'avg_air_yards_to_sticks', 'completion_percentage_above_expectation', 'expected_completion_percentage', 'passer_rating', 'attempts'],
+};
+async function syncNgs(list: number[], idOf: (g: string) => string) {
+  for (const [k, f] of Object.entries(NGS)) {
+    const t = await nflFile(`nextgen_stats/ngs_${k}.csv.gz`);
+    tx(() => { for (const r of csv(t, ['season', 'season_type', 'week', 'player_gsis_id', ...f])) if (r.week === '0' && r.season_type === 'REG' && list.includes(Number(r.season))) db.prepare('INSERT OR REPLACE INTO ngs VALUES(?,?,?,?)').run(Number(r.season), idOf(r.player_gsis_id), k, JSON.stringify(Object.fromEntries(f.filter((x) => r[x] !== '').map((x) => [x, Math.round(Number(r[x]) * 100) / 100])))); });
   }
 }

@@ -1,4 +1,5 @@
 /** NBA box score + play-by-play parsing. Source: ESPN game summary. */
+import { zoneOf } from '../shared/court.ts';
 import { abbr } from './teams.ts';
 import type { StatLine } from '../shared/markets.ts';
 
@@ -6,12 +7,7 @@ export interface PgRow { player: string; team: string; opp: string; home: number
 export interface ShotRow { player: string; d: number[][] }
 
 export const ZONES = ['rim', 'paint', 'mid', 'lc3', 'rc3', 'ab3'] as const;
-/** Court feet: x 0-50 with the basket at 25, y 0 at the basket. */
-export function zoneOf(x: number, y: number, three: boolean): number {
-  if (three) return y <= 9 && x <= 5 ? 3 : y <= 9 && x >= 45 ? 4 : 5;
-  if (Math.hypot(x - 25, y) <= 4.5) return 0;
-  return x >= 17 && x <= 33 && y <= 14 ? 1 : 2;
-}
+export { zoneOf };
 export const SHOT_TYPES = ['Dunk', 'Layup', 'Floater', 'Hook', 'Pull-up', 'Step-back', 'Fadeaway', 'Tip / putback', 'Jump shot'];
 export function shotType(t: string): number {
   if (/putback|tip/i.test(t)) return 7;
@@ -72,7 +68,7 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
     if (!r) Q.set(id, (r = {}));
     (r[k] ??= new Array(nq).fill(0))[per] += n;
   };
-  const shots = new Map<string, number[][]>();
+  const shots = new Map<string, number[][]>(), helped = new Map<string, [number, number]>();
   for (const p of d.plays ?? []) {
     const per = (p.period?.number ?? 1) - 1;
     const who = (p.participants ?? []).map((x: any) => String(x.athlete.id));
@@ -84,7 +80,7 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
       if (!ft) {
         const three = p.pointsAttempted === 3 || /three point/i.test(p.text ?? '');
         if (made && three) add(who[0], 'tpm', per, 1);
-        if (made && who[1] && /assists\)/.test(p.text ?? '')) add(who[1], 'ast', per, 1);
+        if (made && who[1] && /assists\)/.test(p.text ?? '')) { add(who[1], 'ast', per, 1); const x = helped.get(who[0]) ?? [0, 0]; x[three ? 1 : 0]++; helped.set(who[0], x); }
         const x = p.coordinate?.x, y = p.coordinate?.y;
         if (Number.isFinite(x) && Math.abs(x) < 100 && Math.abs(y) < 100) {
           const list = shots.get(who[0]) ?? [];
@@ -104,7 +100,7 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
       // Only keep a quarter split when it adds up to the official box score.
       if (arr.reduce((a, b) => a + b, 0) === r.s[k]) out[k] = arr; else mismatches++;
     }
-    if ((d.plays ?? []).length) r.s.q = out;
+    if ((d.plays ?? []).length) { r.s.q = out; const x = helped.get(id) ?? [0, 0]; r.s.ah2 = x[0]; r.s.ah3 = x[1]; }
     const sh = shots.get(id);
     if (sh) {
       const z = new Array(12).fill(0), t = new Array(SHOT_TYPES.length * 2).fill(0);
@@ -120,6 +116,7 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
       if (x.name === 'fastBreakPoints') o.fb = Number(x.displayValue);
       if (x.name === 'totalTurnovers') o.tov = Number(x.displayValue);
       if (x.name === 'totalRebounds') o.reb = Number(x.displayValue);
+      if (x.name === 'turnoverPoints') o.pto = Number(x.displayValue);
     }
     if (side[t.team.id]) team[side[t.team.id].ab] = o;
   }

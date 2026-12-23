@@ -9,7 +9,7 @@ export const PREVIEW = import.meta.env.MODE === 'preview';
 export let taken = 0; const snap = new Map<string, unknown>(), pics = new Map<string, string>(), packs = new Map<string, Promise<void>>();
 const pack = (f: string) => { let p = packs.get(f); if (!p) { p = fetch(f).then((r) => r.json()).then((d) => { for (const [k, v] of Object.entries(d)) snap.set(k, v); }); packs.set(f, p); } return p; };
 export async function loadPreview() { await Promise.all([pack('core.json'), fetch('pictures.json').then((r) => r.json()).then((d) => { for (const [k, v] of Object.entries<string>(d)) pics.set(k, URL.createObjectURL(new Blob([Uint8Array.from(atob(v), (c) => c.charCodeAt(0))], { type: 'image/webp' }))); })]); taken = snap.get('taken') as number; }
-async function fromSnap(u: string) { const m = /^(player|shots)\/(NBA|NFL):\d*(\d)/.exec(u); if (m) await pack(`players-${m[2].toLowerCase()}-${m[3]}.json`); if (!snap.has(u)) throw new Error('This page is not part of the preview. The full site has it'); return snap.get(u); }
+async function fromSnap(u: string) { const m = /^(player|shots|more)\/(NBA|NFL):\d*(\d)/.exec(u); if (m) await pack(`players-${m[2].toLowerCase()}-${m[3]}.json`); else if (!snap.has(u)) await pack('deep.json'); if (!snap.has(u)) throw new Error('This page is not part of the preview. The full site has it'); return snap.get(u); }
 
 /* ---------- data ---------- */
 let ver = 0; const subs = new Set<() => void>();
@@ -44,8 +44,8 @@ function store<T>(key: string, init: T) {
   addEventListener('storage', (e) => { if (e.key === key && e.newValue) { v = JSON.parse(e.newValue); f.forEach((x) => x()); } });
   return { get: () => v, set, use: () => useSyncExternalStore((c) => { f.add(c); return () => f.delete(c); }, () => v) };
 }
-export interface Settings { theme: 'auto' | 'light' | 'dark'; odds: 'us' | 'dec'; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; v: number }
-export const settings = store<Settings>('cl.settings2', { theme: 'dark', odds: 'us', unit: 10, cur: '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', v: 2 });
+export interface Settings { theme: 'auto' | 'light' | 'dark'; odds: 'us' | 'dec'; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; rail: boolean; v: number }
+export const settings = store<Settings>('cl.settings2', { theme: 'dark', odds: 'us', unit: 10, cur: '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', rail: true, v: 2 });
 export const views = store<{ l: League; n: string; q: Record<string, string> }[]>('cl.views', []);
 export const slip = store<Leg[]>('cl.slip', []);
 export const bets = store<Bet[]>('cl.bets', []);

@@ -2,6 +2,7 @@ import { marketName, type League } from '../../shared/markets.ts';
 import { noVig } from '../../shared/odds.ts';
 import { day, field, num, odds, pct, spread, team, time, useApi, useQuery } from '../lib.ts';
 import { A, Book, Empty, Face, Fail, gLink, Grade, Inj, Load, Logo, pLink, TeamFace, useReveal } from '../ui.tsx';
+import { vis } from '../viz.tsx';
 
 export const wxText = (w: any) => (w && w.temp != null ? `${w.temp}°F, wind ${w.wind ?? 0} mph${w.rain != null ? `, ${w.rain}% rain` : ''}` : null);
 export function Games({ l }: { l: League }) {
@@ -40,5 +41,3 @@ export function GameCard({ g, best = [] }: { g: any; best?: any[] }) {
     <div className="ft">{F.map(([k, v]) => <div key={k}><span className="cap">{k}</span>{v}</div>)}</div></A>
     {best.map((x) => <A key={x.r.p + x.r.m} to={pLink(x.r.p, x.r.m, x.side === 'under' ? 'side=under' : '')} className="pk"><Face id={x.p.id} name={x.p.name} s={24} /><span className="gr el"><b>{x.p.name}</b> <span className="mut">{x.side === 'over' ? 'O' : 'U'} {x.r.line} {marketName(l, x.r.m, true)}</span></span><span className="xs mut nw">{x.r.l10[x.side === 'over' ? 0 : 1]} of last {x.r.l10[2]}</span><Grade g={x.r.gr} side={x.side} opp={x.r.opp} /></A>)}</article>;
 }
-/** Team colours are often near-black. Lift them so the bar shows on a dark page. */
-const vis = (t: { color: string; alt: string }) => { const sum = (h: string) => [1, 3, 5].reduce((a, i) => a + parseInt(h.slice(i, i + 2), 16), 0); return `color-mix(in srgb, ${sum(t.color) < 130 && sum(t.alt) > 130 ? t.alt : t.color} 74%, var(--ink2))`; };

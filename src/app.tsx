@@ -1,7 +1,7 @@
-import { Activity, ArrowLeftRight, BarChart3, CalendarDays, Flame, HeartPulse, ListChecks, Menu, Moon, Search, Settings2, Shield, Sun, TableProperties, Users, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Activity, ArrowLeftRight, BarChart3, CalendarDays, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, PanelLeftClose, PanelLeftOpen, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { League } from '../shared/markets.ts';
-import { boot, connect, get, go, loadPreview, PREVIEW, spread, taken, setBoot, settings, slip, team, time, ui, useApi, usePath, type Boot } from './lib.ts';
+import { boot, connect, get, go, loadPreview, PREVIEW, spread, taken, setBoot, settings, slip, team, time, ui, useApi, useMedia, usePath, type Boot } from './lib.ts';
 import { A, Face, Fail, gLink, Inj, Load, Logo, pLink, tip, TipLayer, tLink } from './ui.tsx';
 import { Slip } from './slip.tsx';
 import { Games } from './pages/games.tsx';
@@ -14,8 +14,16 @@ import { Defense, Injuries, Leaders, TeamPage, Teams } from './pages/teams.tsx';
 import { Bets } from './pages/bets.tsx';
 import { Lab } from './pages/lab.tsx';
 import { SettingsPage, Status } from './pages/status.tsx';
+import { Combos, First, Sheet } from './pages/tonight.tsx';
+import { Compare, Explore, Power, Refs } from './pages/research.tsx';
 
-const NAV = [['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['trends', 'Trends', Flame], ['odds', 'Odds', ArrowLeftRight], ['leaders', 'Players', Users], ['teams', 'Teams', BarChart3], ['defense', 'Defense', Shield], ['injuries', 'Injuries', HeartPulse], ['bets', 'My bets', ListChecks], ['model', 'What works', Activity]] as const;
+type Item = readonly [path: string, name: string, icon: typeof Activity];
+const GROUPS: readonly (readonly [string, readonly Item[]])[] = [
+  ['Upcoming', [['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
+  ['Research', [['leaders', 'Players', Users], ['compare', 'Compare', Scale], ['explore', 'Explorer', ScatterChart], ['teams', 'Teams', BarChart3], ['power', 'Power ratings', TrendingUp], ['defense', 'Defense', Shield], ['refs', 'Officials', UserCheck], ['injuries', 'Injuries', HeartPulse]]],
+  ['Yours', [['bets', 'My bets', ListChecks], ['model', 'What works', Activity]]],
+];
+const NAV = GROUPS.flatMap((g) => [...g[1]]);
 export const lgPath = (l: League, p: string) => `/${l.toLowerCase()}${p ? `/${p}` : ''}`;
 
 export function App() {
@@ -31,12 +39,14 @@ export function App() {
   const seg = path.split('?')[0].split('/').filter(Boolean), sport = /^nfl$/i.test(seg[0] ?? '') || /^nfl$/i.test(seg[1] ?? '') ? 'NFL' : /^nba$/i.test(seg[0] ?? '') || /^nba$/i.test(seg[1] ?? '') ? 'NBA' : null, l: League = (sport as League) ?? st.league;
   useEffect(() => { if (sport && sport !== st.league) settings.set((s) => ({ ...s, league: sport as League })); }, [sport]);
   const page = seg[0]?.length === 3 && sport ? seg[1] ?? '' : seg[0] ?? '', here = page === 'game' ? '' : page === 'player' ? 'props' : page === 'team' ? 'teams' : page;
+  const room = useMedia('(min-width:1241px)'), wide = st.rail && room;
+  useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'thin'; }, [wide]);
   const dark = st.theme === 'dark' || (st.theme === 'auto' && !matchMedia('(prefers-color-scheme:light)').matches);
   useEffect(() => { document.title = `${NAV.find((n) => n[0] === here)?.[1] ?? 'CourtLine'} · ${l} · CourtLine`; }, [here, l]);
   return <>
-    <aside className="rail"><A to={lgPath(l, '')} className="mark" aria-label="CourtLine home"><Mark /></A>
-      <nav aria-label="Main">{NAV.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={19} strokeWidth={1.9} />{n}</A>)}</nav>
-      <div className="end"><button onClick={() => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }))}>{dark ? <Sun size={18} /> : <Moon size={18} />}{dark ? 'Light' : 'Dark'}</button><A to="/settings" aria-current={page === 'settings' ? 'page' : undefined}><Settings2 size={18} />Settings</A></div></aside>
+    <aside className="rail"><A to={lgPath(l, '')} className="mark" aria-label="CourtLine home"><Mark /><b>CourtLine</b></A>
+      <nav aria-label="Main">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} title={wide ? undefined : n} aria-label={n} aria-current={here === k ? 'page' : undefined}><I size={18} strokeWidth={1.9} /><span>{n}</span></A>)}</Fragment>)}</nav>
+      <div className="end"><button title={dark ? 'Light theme' : 'Dark theme'} aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={() => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }))}>{dark ? <Sun size={18} /> : <Moon size={18} />}<span>{dark ? 'Light theme' : 'Dark theme'}</span></button><A to="/settings" title="Settings" aria-label="Settings" aria-current={page === 'settings' ? 'page' : undefined}><Settings2 size={18} /><span>Settings</span></A>{room && <button title={wide ? 'Shrink menu' : 'Widen menu'} aria-label={wide ? 'Shrink menu' : 'Widen menu'} onClick={() => settings.set((s) => ({ ...s, rail: !wide }))}>{wide ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}<span>Shrink menu</span></button>}</div></aside>
     <header className="top"><div className="l"><A to={lgPath(l, '')} className="hide-d" aria-label="CourtLine home"><Mark /></A>
       <div className="lg" role="group" aria-label="League">{(['NBA', 'NFL'] as League[]).map((x) => <button key={x} aria-pressed={x === l} onClick={() => { settings.set((s) => ({ ...s, league: x })); const k = NAV.some((n) => n[0] === here) ? here : ''; go(k === 'bets' ? '/bets' : lgPath(x, k)); }}>{x}</button>)}</div></div>
       {ready && <Ticker l={l} at={page === 'game' ? `${seg[1]?.toUpperCase()}:${seg[2]}` : ''} />}
@@ -48,7 +58,7 @@ export function App() {
     <nav className="tabbar" aria-label="Main">{([['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['trends', 'Trends', Flame], ['bets', 'My bets', ListChecks]] as const).map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={20} />{n}</A>)}<button onClick={() => ui.set({ open: true })}><span className="bk" style={{ height: 20, minWidth: 26, fontSize: 13, background: S.length ? 'var(--btn)' : undefined, color: S.length ? 'var(--btnk)' : undefined }}>{S.length}</span>Slip</button></nav>
     {ready && U.open && <Slip />}
     {ready && find && <Find close={() => setFind(false)} l={l} />}
-    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div>{[...NAV.map((n) => [n[0], n[1]]), ['settings', 'Settings'], ['status', 'Data status']].map(([k, n]) => <A key={k} to={['bets', 'settings', 'status'].includes(k) ? `/${k}` : lgPath(l, k)} className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }}>{n}</A>)}<button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={() => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }))}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
+    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div><nav className="sheetnav" aria-label="All pages">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={18} />{n}</A>)}</Fragment>)}<span className="gp">Site</span><A to="/settings"><Settings2 size={18} />Settings</A><A to="/status"><Activity size={18} />Data status</A></nav><button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={() => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }))}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
     <TipLayer />
   </>;
 }
@@ -100,6 +110,13 @@ function Page({ page, seg, l }: { page: string; seg: string[]; l: League }) {
     case 'teams': return <Teams key={l} l={l} />;
     case 'team': return <TeamPage key={seg[2]} l={l} t={(seg[2] ?? '').toUpperCase()} />;
     case 'defense': return <Defense key={l} l={l} />;
+    case 'sheet': return <Sheet key={l} l={l} />;
+    case 'combos': return <Combos key={l} l={l} />;
+    case 'first': return <First key={l} l={l} />;
+    case 'compare': return <Compare key={l} l={l} />;
+    case 'explore': return <Explore key={l} l={l} />;
+    case 'power': return <Power key={l} l={l} />;
+    case 'refs': return <Refs key={l} l={l} />;
     case 'injuries': return <Injuries l={l} />;
     case 'bets': return <Bets />;
     case 'model': return <Lab l={l} />;

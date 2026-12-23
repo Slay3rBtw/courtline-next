@@ -55,7 +55,7 @@ export function Trend({ v, h = 54, fmt }: { v: number[]; h?: number; fmt: (n: nu
 export const Mini = ({ v, line, w = 96, h = 28 }: { v: (number | null)[]; line: number; w?: number; h?: number }) => { const m = Math.max(line * 1.1, 1, ...v.map((x) => x ?? 0)), n = Math.max(10, v.length), b = w / n; return <svg width={w} height={h} aria-hidden style={{ display: 'block' }}>{v.map((x, i) => x != null && <g key={i}><rect x={i * b} width={b - 2} y={0} height={h} rx="2" fill="var(--sf3)" opacity=".7" /><rect x={i * b} width={b - 2} y={h - Math.max(3, (x / m) * h)} height={Math.max(3, (x / m) * h)} rx="2" fill={x > line ? 'var(--over)' : x < line ? 'var(--under)' : 'var(--push)'} /></g>)}</svg>; };
 
 /** Step chart for prices over time, or a plain line for running totals. */
-export function Lines({ s, h = 150, fmt, step, zero, tf }: { s: { name: string; c: string; dash?: string; p: [number, number][] }[]; h?: number; fmt: (v: number) => string; step?: boolean; zero?: boolean; tf: (t: number) => string }) {
+export function Lines({ s, h = 150, fmt, step, zero, tf }: { s: { name: string; c: string; dash?: string; gap?: number; p: [number, number][] }[]; h?: number; fmt: (v: number) => string; step?: boolean; zero?: boolean; tf: (t: number) => string }) {
   const [ref, w] = useWidth(), all = s.flatMap((x) => x.p); if (!all.length) return <div ref={ref} />;
   const L = 40, R = 14, T = 12, B = 22, x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0]), x0 + 1); let lo = Math.min(...all.map((p) => p[1])), hi = Math.max(...all.map((p) => p[1])); if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); } if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
   const X = (t: number) => L + ((t - x0) / (x1 - x0)) * (w - L - R), Y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (h - T - B);
@@ -63,14 +63,14 @@ export function Lines({ s, h = 150, fmt, step, zero, tf }: { s: { name: string; 
     {[lo, (lo + hi) / 2, hi].map((v, i) => <g key={i}><line x1={L} x2={w - R} y1={Y(v)} y2={Y(v)} stroke="var(--ln2)" /><text x={L - 7} y={Y(v) + 4} fontSize="11" fill="var(--ink3)" textAnchor="end">{fmt(v)}</text></g>)}
     {zero && <line x1={L} x2={w - R} y1={Y(0)} y2={Y(0)} stroke="var(--ink3)" />}
     <text x={L} y={h - 5} fontSize="11" fill="var(--ink3)">{tf(x0)}</text><text x={w - R} y={h - 5} fontSize="11" fill="var(--ink3)" textAnchor="end">{tf(x1)}</text>
-    {s.map((q) => { let p = `M${X(q.p[0][0])},${Y(q.p[0][1])}`; for (const z of q.p.slice(1)) p += step ? `H${X(z[0])}V${Y(z[1])}` : `L${X(z[0])},${Y(z[1])}`; if (step) p += `H${X(x1)}`; return <g key={q.name}><path d={p} fill="none" stroke={q.c} strokeWidth="2" strokeDasharray={q.dash} strokeLinejoin="round" /><circle cx={step ? X(x1) : X(q.p.at(-1)![0])} cy={Y(q.p.at(-1)![1])} r="4" fill={q.c} stroke="var(--sf)" strokeWidth="2" /></g>; })}
+    {s.map((q) => { let p = `M${X(q.p[0][0])},${Y(q.p[0][1])}`; for (const [i, z] of q.p.slice(1).entries()) p += q.gap && z[0] - q.p[i][0] > q.gap ? `M${X(z[0])},${Y(z[1])}` : step ? `H${X(z[0])}V${Y(z[1])}` : `L${X(z[0])},${Y(z[1])}`; if (step) p += `H${X(x1)}`; return <g key={q.name}><path d={p} fill="none" stroke={q.c} strokeWidth="2" strokeDasharray={q.dash} strokeLinejoin="round" /><circle cx={step ? X(x1) : X(q.p.at(-1)![0])} cy={Y(q.p.at(-1)![1])} r="4" fill={q.c} stroke="var(--sf)" strokeWidth="2" /></g>; })}
   </svg>}</div>;
 }
 
 /* ---------- basketball ---------- */
 export const ZN = ['At the rim', 'Paint', 'Mid-range', 'Left corner 3', 'Right corner 3', 'Above the break 3'];
 export const TY = ['Dunk', 'Layup', 'Floater', 'Hook', 'Pull-up', 'Step-back', 'Fadeaway', 'Tip or putback', 'Jump shot'];
-const CourtLines = () => <g fill="none" stroke="var(--ink3)" strokeWidth=".22" opacity=".8"><path d="M0,0H50V39H0Z" /><path d="M17,0V19H33V0" /><circle cx="25" cy="19" r="6" /><path d="M21,4.9a4,4 0 0 0 8,0" /><circle cx="25" cy="5.25" r=".75" /><path d="M22,4H28" /><path d="M3,0V14.2A23.75,23.75 0 0 0 47,14.2V0" /></g>;
+export const CourtLines = () => <g fill="none" stroke="var(--ink3)" strokeWidth=".22" opacity=".8"><path d="M0,0H50V39H0Z" /><path d="M17,0V19H33V0" /><circle cx="25" cy="19" r="6" /><path d="M21,4.9a4,4 0 0 0 8,0" /><circle cx="25" cy="5.25" r=".75" /><path d="M22,4H28" /><path d="M3,0V14.2A23.75,23.75 0 0 0 47,14.2V0" /></g>;
 /** Shot locations as the feed gives them: x across the floor, y feet from the baseline side of the rim. */
 export function Shots({ d }: { d: number[][] }) {
   const y = (v: number) => v + 5.25;

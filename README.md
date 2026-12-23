@@ -32,7 +32,7 @@ A missing number shows as a dash. Nothing is estimated to fill a gap, and projec
 | Injuries | ESPN | 10 minutes |
 | Player prop lines: DraftKings opening, current and closing | ESPN odds feed | 8 minutes |
 | Player prop lines with alternates | Unibet (Kambi), Bovada | 8 minutes |
-| NFL weekly stats, play-by-play, snap counts | nflverse (official data) | 4 hours |
+| NFL weekly stats, play-by-play, snap counts, tracking stats | nflverse (official data) | 4 hours |
 | Kickoff weather | Open-Meteo | 2 hours |
 
 These are public feeds without a contract. If one changes or blocks requests, that part goes blank and `/status` says so.
@@ -41,6 +41,14 @@ These are public feeds without a contract. If one changes or blocks requests, th
 
 - **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. Filters live in the address bar and can be saved.
 - **Player research**: chart against the real closing lines, "games like the next one" filters, teammates in or out, prices and alternate lines, matchup radar, shot zones, splits, similar players and roles. Use the left and right arrow keys to change player, Shift with up and down to change stat.
+- **Player profile**: percentiles against regulars at the same position, scoring make-up, hexagon shot map or NFL field maps, minutes and score with the player on the floor, first baskets.
+- **Cheat sheet**: every team coming up with expected points, rest and the defense they face, plus soft and tough spots by position.
+- **Combos**: how often two teammates' props landed in the same game. The slip shows the same history for everything on it.
+- **First to score**: who scores first, tips, and first touchdowns.
+- **Compare and Explorer**: up to three players side by side, and any two stats plotted for every player or team.
+- **Power ratings and Officials**: schedule-adjusted ratings, quarter scoring, and scoring and fouls by referee.
+- **Game pages**: score flow, win chance, rotations, box score, what decided it and how props landed.
+- **Team pages**: best lineups, scoring with each player on and off, rating over time.
 - **Trends**: the strongest streaks that fit tonight's situation, next to what the price needs.
 - **Odds**: every book side by side, middles, arbitrage and game lines.
 - **What works**: the popular betting angles tested at closing prices. None of the simple ones made money this season.
@@ -50,7 +58,7 @@ The matchup grade describes the opponent: what they allow the position, their te
 ## How it is laid out
 
 - `shared/` market definitions, odds maths and bet grading, used by server and browser
-- `server/` collection (`nba`, `nfl`, `props`, `ingest`, `live`), storage (`db`, `store`), numbers (`analytics`, `model`, `ratings`), schedule (`jobs`) and API (`api`)
+- `server/` collection (`nba`, `nfl`, `props`, `ingest`, `live`), storage (`db`, `store`), numbers (`analytics`, `deep`, `flow`, `model`, `ratings`), schedule (`jobs`) and API (`api`)
 - `src/` the site
 - `test/` run with `npm test`
 
@@ -61,4 +69,5 @@ The matchup grade describes the opponent: what they allow the position, their te
 - NFL props from DraftKings come without prices in this feed, so past NFL bets show win rates and no returns.
 - DraftKings closing lines go back to the start of the 2026-27 season, plus 103 NBA games from 2025-26.
 - NBA play types (isolation, pick and roll) need NBA.com data, which blocks cloud servers. Shot types from play-by-play are used in their place.
+- Lineup numbers use only games whose rebuilt shifts match the official minutes and plus-minus. Each team page says how many that is.
 - Tracked bets live in the browser. Use Back up and Restore to move them.

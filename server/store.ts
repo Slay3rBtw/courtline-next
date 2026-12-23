@@ -23,7 +23,7 @@ const memo = new Map<string, unknown>();
 /** 'live' keeps everything that only depends on finished games, so a price update never retrains the model. */
 export function bump(kind: 'all' | 'live' = 'all') {
   version++;
-  if (kind === 'all') memo.clear(); else for (const k of memo.keys()) if (/^(board|tr|mv|up|ros|us):/.test(k)) memo.delete(k);
+  if (kind === 'all') memo.clear(); else for (const k of memo.keys()) if (/^(board|tr|mv|up|ros|us|sh|cb|un|fb):/.test(k)) memo.delete(k);
   for (const f of listeners) f();
 }
 /** Caches a derived result until the data changes. */
@@ -82,4 +82,6 @@ export const season = (l: League) => {
 export const closing = (gid: string, pid: string, mk: string): Line | null => { const a = lines.get(`${gid}|${pid}`)?.[mk]; return a?.find((x) => x.book === 'DraftKings') ?? a?.[0] ?? null; };
 export const teamOf = (l: League, a: string) => teams.get(`${l}:${a}`);
 export const leagueGames = (l: League, s: number) => cached(`lg:${l}:${s}`, () => [...games.values()].filter((g) => g.league === l && g.season === s).sort((a, b) => a.start - b.start));
+/** The next set of games: today's in the NBA, this week's in the NFL. */
+export const upcomingGames = (l: League) => cached(`un:${l}`, () => { const a = [...games.values()].filter((g) => g.league === l && g.state === 'pre' && g.start > Date.now() - 3600e3).sort((x, y) => x.start - y.start), t = a[0]?.start ?? 0; return a.filter((g) => (l === 'NBA' ? g.start - t < 14 * 3600e3 : g.season === a[0].season && g.week === a[0].week)); });
 export const posGroup = (p: Player | undefined): string => (!p ? '?' : p.league === 'NFL' ? (p.pos === 'FB' || p.pos === 'HB' ? 'RB' : p.pos) : p.pos);

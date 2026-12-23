@@ -176,7 +176,7 @@ const spots = (l: League, pid: string, opp: string) => cached(`sp:${l}:${pid}:${
   return [0, 1, 2, 3, 4, 5].map((i) => [i, Math.round((100 * me[i * 2 + 1]) / tot), z.rk.z[i]]).sort((a, b) => b[1] - a[1]).slice(0, 2);
 });
 /** Days off before a game. 0 is a back-to-back. */
-const restMap = (l: League) => cached(`rest:${l}`, () => { const m = new Map<string, number>(), t = new Map<string, number>(); for (const g of [...games.values()].filter((x) => x.league === l && x.state !== 'off').sort((a, b) => a.start - b.start)) for (const k of [g.home, g.away]) { const x = t.get(k); if (x) m.set(`${g.id}|${k}`, Math.min(9, Math.round((g.start - x) / DAY) - 1)); t.set(k, g.start); } return m; });
+export const restMap = (l: League) => cached(`rest:${l}`, () => { const m = new Map<string, number>(), t = new Map<string, number>(); for (const g of [...games.values()].filter((x) => x.league === l && x.state !== 'off').sort((a, b) => a.start - b.start)) for (const k of [g.home, g.away]) { const x = t.get(k); if (x) m.set(`${g.id}|${k}`, Math.min(9, Math.round((g.start - x) / DAY) - 1)); t.set(k, g.start); } return m; });
 /** Regulars who are ruled out right now. */
 const outNow = (l: League, t: string) => cached(`us:out:${l}:${t}`, () => usage(l, t).filter((u: any) => u.inj && /out|reserve|suspen/i.test(u.inj.status) && (l === 'NBA' ? u.v.min >= 20 : u.v.snapPct >= 45)).map((u) => u.id));
 

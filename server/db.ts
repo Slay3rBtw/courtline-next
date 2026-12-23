@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS lines(game TEXT, player TEXT, market TEXT, book TEXT,
 CREATE INDEX IF NOT EXISTS lines_player ON lines(player);
 CREATE TABLE IF NOT EXISTS hist(game TEXT, player TEXT, market TEXT, book TEXT, ts INT, line REAL, o INT, u INT, PRIMARY KEY(game,player,market,book,ts)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS alts(game TEXT, player TEXT, book TEXT, j TEXT, ts INT, PRIMARY KEY(game,player,book)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS flow(game TEXT PRIMARY KEY, j TEXT) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS ngs(season INT, player TEXT, kind TEXT, j TEXT, PRIMARY KEY(season,player,kind)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT, ts INT);
 `);
 export const kvGet = <T>(k: string): T | null => {
