@@ -18,6 +18,14 @@ On a Mac you can double-click `Start CourtLine.command` instead. It does the sam
 
 Open http://localhost:3000. The first start downloads three seasons of games. A setup screen shows the progress and opens the site once this season and today's props are in. Older seasons keep downloading while you use it. After that it starts in seconds and keeps itself up to date. No API keys are needed.
 
+## Accounts
+
+Visitors can look at the homepage, the schedule, injuries, the first three props, and up to three players, three teams and three games. Opening more shows a sign-up popup. An account is free and unlocks everything.
+
+- Accounts, tracked bets, pinned players and saved views live in this site's own database. Passwords are stored as salted hashes, never as text.
+- There is no email service, so addresses are not verified and there are no reset emails. If someone forgets their password, run `npm run password -- their@email.com` in this folder. It prints a new one.
+- The free limit is `FREE` in `server/auth.ts`. A visitor who clears their cookies starts again, as on any site without a login.
+
 ## Put it online
 
 Use any host that runs a Docker container with a **persistent disk**, such as Render, Railway or Fly.io. Mount the disk at `/data`. Give it 1 GB of memory. On a host without a disk (plain Cloud Run, for example) it still works, but it downloads everything again after each restart.
@@ -41,9 +49,9 @@ These are public feeds without a contract. If one changes or blocks requests, th
 
 ## What is in it
 
-- **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. Filters live in the address bar and can be saved.
+- **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. About 40 filters with sliders. They live in the address bar and can be saved.
 - **Player research**: chart against the real closing lines, "games like the next one" filters, teammates in or out, prices and alternate lines, matchup radar, shot zones, splits, similar players and roles. Use the left and right arrow keys to change player, Shift with up and down to change stat.
-- **Player profile**: percentiles against regulars at the same position, scoring make-up, hexagon shot map or NFL field maps, minutes and score with the player on the floor, first baskets.
+- **Player profile**: percentiles against regulars at the same position, scoring make-up, shot chart (hot spots, volume, every shot, zones, against the opponent) or NFL field maps, minutes and score with the player on the floor, first baskets.
 - **Cheat sheet**: every team coming up with expected points, rest and the defense they face, plus soft and tough spots by position.
 - **Combos**: how often two teammates' props landed in the same game. The slip shows the same history for everything on it.
 - **First to score**: who scores first, tips, and first touchdowns.
@@ -53,6 +61,10 @@ These are public feeds without a contract. If one changes or blocks requests, th
 - **Team pages**: best lineups, scoring with each player on and off, rating over time.
 - **Trends**: the strongest streaks that fit tonight's situation, next to what the price needs.
 - **Odds**: every book side by side, middles, arbitrage and game lines.
+- **Strategy tester**: set your own rules and see how they would have done at closing prices this season, using only what was known before each game.
+- **Alternate lines, Role changes, Injury boost**: every alternate line next to how often it was cleared, players whose minutes or usage moved, and what teammates did when a regular was out.
+- **Calculators**: odds converter, fair odds, expected value, parlay, hedge, arbitrage and a luck check.
+- **Slip and bets**: wagers in rupees, another currency or units, graded from box scores.
 - **What works**: the popular betting angles tested at closing prices. None of the simple ones made money this season.
 
 The matchup grade describes the opponent: what they allow the position, their team defense, pace, and where the player gets the ball. It ignores the price and is not a prediction.
@@ -60,7 +72,7 @@ The matchup grade describes the opponent: what they allow the position, their te
 ## How it is laid out
 
 - `shared/` market definitions, odds maths and bet grading, used by server and browser
-- `server/` collection (`nba`, `nfl`, `props`, `ingest`, `live`), storage (`db`, `store`), numbers (`analytics`, `deep`, `flow`, `model`, `ratings`), schedule (`jobs`) and API (`api`)
+- `server/` collection (`nba`, `nfl`, `props`, `ingest`, `live`), storage (`db`, `store`), numbers (`analytics`, `deep`, `flow`, `model`, `ratings`), accounts (`auth`), tools (`tools`), schedule (`jobs`) and API (`api`)
 - `src/` the site
 - `test/` run with `npm test`
 
@@ -72,4 +84,4 @@ The matchup grade describes the opponent: what they allow the position, their te
 - DraftKings closing lines go back to the start of the 2026-27 season, plus 103 NBA games from 2025-26.
 - NBA play types (isolation, pick and roll) need NBA.com data, which blocks cloud servers. Shot types from play-by-play are used in their place.
 - Lineup numbers use only games whose rebuilt shifts match the official minutes and plus-minus. Each team page says how many that is.
-- Tracked bets live in the browser. Use Back up and Restore to move them.
+- Tracked bets are saved to the account. Back up and Restore on My bets moves them between sites.

@@ -2,7 +2,8 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { League } from '../shared/markets.ts';
 import type { Leg } from '../shared/grade.ts';
-import { face, field, go, legKey, logo, odds, PREVIEW, slip, team, toggleLeg, ui } from './lib.ts';
+import { Wall } from './account.tsx';
+import { face, field, go, legKey, LOCK, logo, odds, PREVIEW, slip, team, toggleLeg, ui } from './lib.ts';
 
 export function A({ to, children, ...p }: { to: string; children: ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   return <a href={PREVIEW ? '#preview' : to} {...p} onClick={(e) => { p.onClick?.(e); if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); }}>{children}</a>;
@@ -81,9 +82,10 @@ export const HitTd = ({ h, side, n }: { h: [number, number, number] | null; side
 export const RankTd = ({ r, n, side, title, inv }: { r: number | null | undefined; n: number; side: 'over' | 'under'; title?: string; inv?: boolean }) => (r == null ? <td className="ht dim">–</td> : <td className="ht noflip" title={title} style={tint((((r - 1) / (n - 1)) * 2 - 1) * ((side === 'over') !== !!inv ? 1 : -1))}>{r}</td>);
 export function Inj({ i }: { i: { status: string; part?: string | null; note?: string | null } | null }) { return i ? <span className={`tag ${/out|reserve|suspen|doubt/i.test(i.status) ? 'out' : ''}`} title={i.note ?? i.part ?? ''}>{i.status === 'Injured Reserve' ? 'IR' : i.status}</span> : null; }
 
+export const Card = ({ t, r, w = '', children, className = '' }: { t: ReactNode; r?: ReactNode; w?: string; children: ReactNode; className?: string }) => <section className={`card ${w} ${className}`}><div className="t"><h2>{t}</h2>{r}</div>{children}</section>;
 export const Load = ({ h = 320, n = 1 }: { h?: number; n?: number }) => <div className="stack" aria-busy="true" aria-label="Loading">{Array.from({ length: n }, (_, i) => <div key={i} className="sk" style={{ height: h }} />)}</div>;
 export const Empty = ({ t, children }: { t: string; children?: ReactNode }) => <div className="empty"><h3>{t}</h3>{children}</div>;
-export const Fail = ({ e, retry }: { e: string; retry: () => void }) => <div className="card"><Empty t="This page could not load"><p>{e}. Nothing has been filled in to cover the gap.</p><p style={{ marginTop: 14 }}><button className="btn" onClick={retry}>Try again</button></p></Empty></div>;
+export const Fail = ({ e, retry }: { e: string; retry: () => void }) => e.startsWith(LOCK) ? <Wall e={e} /> : <div className="card"><Empty t="This page could not load"><p>{e}. Nothing has been filled in to cover the gap.</p><p style={{ marginTop: 14 }}><button className="btn" onClick={retry}>Try again</button></p></Empty></div>;
 
 /* one shared tooltip */
 let put: (x: { x: number; y: number; n: ReactNode } | null) => void = () => {};

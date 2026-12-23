@@ -1,0 +1,2 @@
+/** Ready-made rules for the strategy tester: name, side, filters, markets. */
+export const START: [name: string, side: string, f: string, m: string][] = [['Hot over', 'over', 'l10:80~', ''], ['Cold under', 'under', 'l10:80~', ''], ['Soft matchup', 'over', 'dvp:5~', ''], ['Follow the move', 'over', 'mv:0.5~', ''], ['Tired legs under', 'under', 'rest:0~0', ''], ['Average well above', 'over', 'avg:20~!l10:60~', '']];

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { marketName, marketsFor, type League } from '../../shared/markets.ts';
 import { pct, spct, team, time, useApi, useQuery } from '../lib.ts';
 import { A, Chip, Empty, Fail, Grade, Inj, Load, Logo, Multi, pLink, Price, Seg, TeamFace } from '../ui.tsx';
+import { More } from '../account.tsx';
 import { propLeg } from './props.tsx';
 
 const KIND: [string, string, string[]][] = [['', 'All', []], ['form', 'Recent form', ['l10', 'l20']], ['venue', 'Home and away', ['home', 'away']], ['h2h', 'Against this team', ['h2h']], ['spread', 'Favorite or underdog', ['fav', 'dog']], ['def', 'Kind of defense', ['top', 'low']], ['wo', 'Teammate out', ['wo']], ['b2b', 'Back-to-back', ['b2b']]];
@@ -20,6 +21,7 @@ export function Trends({ l }: { l: League }) {
     <div className="chips" role="group" aria-label="Kind of trend" style={{ marginBottom: 9 }}>{KIND.filter((k) => !k[2].length || d.list.some((t: any) => k[2].includes(t.k))).map(([k, nm]) => <Chip key={k} on={q.k === k} onClick={() => set({ k })}>{nm}</Chip>)}</div>
     {win != null && <p className="note" style={{ marginBottom: 12 }}><b className="ink">Streaks are popular and already priced in.</b> Betting every {l} prop that hit 8 or more of its last 10 won {pct(win, 1)} this season{roi != null ? ` and returned ${spct(roi)}` : ''} across {n.toLocaleString()} bets. Use these to find players worth a closer look. <A className="u" to={`/${l.toLowerCase()}/model`}>See the test</A></p>}
     {!list.length ? <div className="card"><Empty t={d.list.length ? 'No trends match these filters' : 'No strong trends yet'}><p>{d.list.length ? 'Loosen a filter to see more.' : 'They appear once books post props for the next games.'}</p></Empty></div> : <div className="feed">{list.map((t: any) => <Trd key={`${t.g}${t.p}${t.m}${t.side}`} t={t} p={d.players[t.p]} g={d.games.find((g: any) => g.id === t.g)} l={l} />)}</div>}
+    {d.locked > 0 && <More n={d.locked} what={`${l} trends`} />}
   </>;
 }
 function Trd({ t, p, g, l }: any) {

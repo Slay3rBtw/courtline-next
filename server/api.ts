@@ -1,8 +1,10 @@
 import express, { type Request, type Response } from 'express';
 import type { League } from '../shared/markets.ts';
 import * as A from './analytics.ts';
+import { access, auth, guard } from './auth.ts';
 import { db, kvGet } from './db.ts';
 import * as X from './deep.ts';
+import * as Z from './tools.ts';
 import { health } from './http.ts';
 import { seasons } from './ingest.ts';
 import { etDay, jobs, loading } from './jobs.ts';
@@ -12,11 +14,12 @@ import { gameCheck, projectGame } from './ratings.ts';
 import { byGame, cached, closing, games, leagueGames, lines, onChange, players, season, teams, version, type Game } from './store.ts';
 
 export const api = express.Router();
+api.use(auth); api.use(guard);
 const lg = (r: Request): League => (String(r.params.league).toUpperCase() === 'NFL' ? 'NFL' : 'NBA');
 const sn = (r: Request, l: League) => { const s = Number(r.params.season); return seasons(l).includes(s) ? s : season(l); };
 /** Sends JSON tagged with the data version, so unchanged data costs one tiny 304. */
 const send = (key: (r: Request) => string, fn: (r: Request) => unknown) => (r: Request, w: Response) => {
-  const tag = `W/"${version}-${key(r)}"`;
+  const tag = `W/"${version}-${access(r)}-${key(r)}"`;
   w.setHeader('ETag', tag); w.setHeader('Cache-Control', 'no-cache');
   if (r.headers['if-none-match'] === tag) { w.status(304).end(); return; }
   const d = fn(r); if (d == null) { w.status(404).json({ error: 'Not found' }); return; }
@@ -51,7 +54,9 @@ api.get('/game/:id', send(url, (r) => {
   const propsClose: any[] = []; if (g.state === 'post') for (const x of byGame.get(g.id) ?? []) { const m = lines.get(`${g.id}|${x.p}`); if (m) for (const k of Object.keys(m)) { const c = closing(g.id, x.p, k)!; propsClose.push([x.p, k, c.line, c.o, c.u, c.l0]); } }
   return { game: { ...A.gameCard(g), refs: g.j.refs ?? [], att: g.j.att ?? null, tm: g.j.tm ?? null }, cols: tt.cols, home: side(g.home), away: side(g.away), lgZone: z.lg, h2h: h2h.sort((a, b2) => b2.start - a.start).slice(0, 8), proj: projectGame(g), res: g.state === 'post' ? A.betResult(g, true) : null, box: box(g), props: b ? { rows: b.rows.filter((x) => x.g === g.id), players: Object.fromEntries(Object.entries(b.players).filter(([, p]) => p.team === g.home || p.team === g.away)) } : null, close: propsClose };
 }));
-api.get('/board/:league', send(url, (r) => A.board(lg(r))));
+/** Without an account the board stops after three props, one player each. */
+const firstThree = (l: League) => { const b = A.board(l), seen = new Set<string>(), rows = [...b.rows].filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.gr).sort((x, y) => y.line - x.line).filter((x) => !seen.has(x.g) && seen.add(x.g)).slice(0, 3); return { ...b, rows, players: Object.fromEntries(rows.map((x) => [x.p, b.players[x.p]])), locked: b.rows.length - rows.length }; };
+api.get('/board/:league', send(url, (r) => ((r as any).trim ? firstThree(lg(r)) : A.board(lg(r)))));
 api.get('/player/:id', send(url, (r) => { const v = A.playerView(String(r.params.id)); if (!v) return null; const lv = v.game?.state === 'in' ? live.get(v.game.id)?.rows.find((x) => x.player === r.params.id)?.s ?? null : null; return { ...v, live: lv ? slim(lv) : null }; }));
 api.get('/shots/:id/:season', send(url, (r) => A.playerShots(String(r.params.id), Number(r.params.season))));
 api.get('/hist/:game/:player/:market', send(url, (r) => db.prepare('SELECT book b,ts,line l,o,u FROM hist WHERE game=? AND player=? AND market=? ORDER BY ts').all(String(r.params.game), String(r.params.player), String(r.params.market))));
@@ -64,7 +69,16 @@ api.get('/team/:league/:abbr', send(url, (r) => {
 api.get('/leaders/:league/:season', send(url, (r) => { const l = lg(r); return A.leaders(l, sn(r, l)); }));
 api.get('/dvp/:league/:season/:last', send(url, (r) => { const l = lg(r), next = Object.fromEntries([...teams.values()].filter((t) => t.league === l).map((t) => { const g = A.upcomingFor(l, t.abbr); return [t.abbr, g ? { id: g.id, opp: g.home === t.abbr ? g.away : g.home, start: g.start } : null]; })); return { pos: A.DVP_POS[l], stats: A.DVP_STATS[l], rows: A.dvp(l, sn(r, l), Math.min(20, Number(r.params.last) || 0)), next }; }));
 api.get('/injuries/:league', send(url, (r) => { const l = lg(r); return [...players.values()].filter((p) => p.league === l && p.roster && p.inj).map((p) => { const u = A.upcomingFor(l, p.team), a = A.usage(l, p.team).find((x) => x.id === p.id); return { ...A.cardP(p.id), date: p.inj.date, v: a?.v ?? null, next: u ? { id: u.id, opp: u.home === p.team ? u.away : u.home, start: u.start } : null }; }); }));
-api.get('/trends/:league', send(url, (r) => A.trends(lg(r))));
+api.get('/trends/:league', send(url, (r) => { const t = A.trends(lg(r)); if (!(r as any).trim) return t; const list = t.list.slice(0, 3); return { ...t, list, players: Object.fromEntries(list.map((x: any) => [x.p, (t.players as any)[x.p]])), locked: t.list.length - list.length }; }));
+/** Live and coming games for the strip along the top: today and the next two days, or this week and the next for the NFL. */
+api.get('/upcoming/:league', send((r) => `${url(r)}-${Math.floor(Date.now() / 6e5)}`, (r) => { const l = lg(r), now = Date.now(); return [...games.values()].filter((g) => g.league === l && (g.state === 'in' || (g.state === 'pre' && g.start > now - 4 * 3600e3)) && g.start < now + (l === 'NBA' ? 3 : 8) * 864e5).sort((a, b) => Number(b.state === 'in') - Number(a.state === 'in') || a.start - b.start).slice(0, 32).map((g) => { const c = g.odds?.close ?? g.odds?.open; return { id: g.id, start: g.start, state: g.state, home: g.home, away: g.away, hs: g.hs, as: g.as, detail: g.j.detail ?? null, sp: c?.spread ?? null, t: c?.total ?? null }; }); }));
+/** The front page: one real prop for each of a few games, and how much data sits behind the site. */
+api.get('/home', send(() => 'home', () => {
+  const n = cached('home:n', () => ({ games: (db.prepare("SELECT count(*) n FROM games WHERE state='post'").get() as any).n, lines: (db.prepare('SELECT count(*) n FROM pg').get() as any).n, shots: (db.prepare('SELECT sum(json_array_length(d)) n FROM shots').get() as any).n }));
+  const pick = (l: League) => { const b = A.board(l), g0 = new Set<string>(), c = b.rows.filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.vals.length >= 8 && x.books.length > 1).sort((x, y) => y.line - x.line).filter((x) => !g0.has(x.g) && g0.add(x.g)).slice(0, 4); return c.map((x) => ({ r: x, p: b.players[x.p], g: b.games.find((g) => g.id === x.g) })); };
+  const NBA = pick('NBA'), NFL = pick('NFL'), star = NBA[0]?.r.p, sh = star ? A.playerShots(star, season('NBA')) : null;
+  return { n: { ...n, props: A.board('NBA').rows.length + A.board('NFL').rows.length, books: new Set([...A.board('NBA').rows, ...A.board('NFL').rows].flatMap((x) => x.books.map((y: any) => y.b))).size }, NBA, NFL, shots: sh?.length ? { list: sh, lg: A.zoneTable('NBA', season('NBA')).lg.z, player: A.cardP(star!) } : null };
+}));
 api.get('/movers/:league', send(url, (r) => A.movers(lg(r))));
 api.get('/lab/:league', send(url, (r) => { const l = lg(r); return { bt: backtest(l), angles: A.angles(l), games: gameCheck(l) }; }));
 api.get('/status', (_r, w) => {
@@ -86,6 +100,15 @@ api.get('/pairs/:id', send(url, (r) => X.pairs(String(r.params.id))));
 api.get('/power/:league', send(url, (r) => X.power(lg(r))));
 api.get('/quarters/:league', send(url, (r) => { const l = lg(r); return X.quarters(l, season(l)); }));
 api.get('/sheet/:league', send(url, (r) => X.sheet(lg(r))));
+api.get('/tester/:league', send(url, (r) => {
+  const l = lg(r), rules: Record<string, [number | null, number | null]> = {}, num = (x: string | undefined) => (x == null || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
+  for (const x of String(r.query.f ?? '').split('!')) { const i = x.indexOf(':'); if (i < 1) continue; const [a, b] = x.slice(i + 1).split('~'); rules[x.slice(0, i)] = [num(a), num(b)]; }
+  return Z.runTest(Z.rows(l), r.query.side === 'under' ? 'under' : 'over', rules, String(r.query.m ?? '').split(',').filter(Boolean));
+}));
+api.get('/testmeta/:league', send(url, (r) => Z.meta(lg(r))));
+api.get('/alts/:league/:market', send(url, (r) => Z.alts(lg(r), String(r.params.market))));
+api.get('/roles/:league/:n', send(url, (r) => Z.roles(lg(r), Math.min(10, Math.max(2, Number(r.params.n) || 5)))));
+api.get('/boost/:league', send(url, (r) => Z.boost(lg(r))));
 api.post('/together', express.json({ limit: '50kb' }), (r, w) => { const a = (Array.isArray(r.body?.legs) ? r.body.legs.slice(0, 15) : []).filter((x: any) => x && typeof x.p === 'string' && typeof x.m === 'string' && Number.isFinite(x.line)).map((x: any) => ({ g: String(x.g), p: x.p, m: x.m, side: x.side === 'under' ? 'under' : 'over', line: Number(x.line) })); w.json(X.together(a)); });
 api.get('/loading', (_r, w) => { w.setHeader('Cache-Control', 'no-store'); w.json(loading); });
 /** Results for saved bets: game state, the player's line, and the closing number to compare your price against. */

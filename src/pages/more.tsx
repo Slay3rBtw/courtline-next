@@ -2,11 +2,10 @@
 import { useMemo, useState } from 'react';
 import { marketName, statValue, type League } from '../../shared/markets.ts';
 import { boot, day, mean, num, pct, seasonName, sgn, team, useApi } from '../lib.ts';
-import { A, Empty, Face, Fail, Load, Logo, pLink, Rk, Seg, tint } from '../ui.tsx';
+import { A, Card, Empty, Face, Fail, Load, Logo, pLink, Rk, Seg, tint } from '../ui.tsx';
 import { Lines } from '../charts.tsx';
-import { axis, Faces, Floor, GameFlow, HexShots, Mix, Pctl, QuarterHeat, Rotation, vis, Web } from '../viz.tsx';
+import { axis, Faces, Floor, GameFlow, Mix, Pctl, QuarterHeat, Rotation, vis, Web } from '../viz.tsx';
 
-export const Card = ({ t, r, w = '', children, className = '' }: any) => <section className={`card ${w} ${className}`}><div className="t"><h2>{t}</h2>{r}</div>{children}</section>;
 
 /* ---------- player ---------- */
 /** Rolling average against the number the book closed at, so a hot run shows up next to whether the line followed it. */
@@ -30,9 +29,6 @@ export function Profile({ m, l, d }: any) {
     {x && <Card t="Where the points come from" w="w6 fillh"><div className="pad"><Mix s={[{ n: 'At the rim', v: x.rim, c: 'var(--c1)' }, { n: 'Paint', v: x.paint, c: 'color-mix(in srgb,var(--c1) 58%,var(--sf))' }, { n: 'Mid-range', v: x.mid, c: 'var(--c3)' }, { n: 'Threes', v: x.three, c: 'var(--c2)' }, { n: 'Free throws', v: x.ft, c: 'var(--push)' }]} />{x.m2 + x.m3 > 0 && <div style={{ marginTop: 16 }}><h3 style={{ marginBottom: 7 }}>Who sets them up</h3>{([['Twos', x.h2, x.m2], ['Threes', x.h3, x.m3]] as [string, number, number][]).filter((r) => r[2] > 0).map(([n, h, t]) => <div key={n} className="meter" style={{ gridTemplateColumns: '64px 1fr 150px' }}><span className="mut">{n}</span><span className="bg"><i style={{ width: `${(100 * h) / t}%`, background: 'var(--ac)' }} /></span><span className="sm r">{pct(h / t)} assisted <span className="dim">of {t}</span></span></div>)}</div>}</div></Card>}
     {m.first && m.first.st > 0 && <Card t={l === 'NBA' ? 'First basket' : 'First touchdown'} w={x ? 'w6 fillh' : 'w12'} r={<A className="u xs mut" to={`/${l.toLowerCase()}/first`}>Everyone</A>}><div className="kpi">{([[`First of the game`, m.first.g, m.first.g / m.first.st], [`First for ${d.player.team}`, m.first.t, m.first.t / m.first.st]] as [string, number, number][]).map(([n, v, r]) => <div key={n}><span className="cap">{n}</span><div className="big" style={{ margin: '4px 0 3px' }}>{v}</div><span className="xs dim">{pct(r)} of {m.first.st} {l === 'NBA' ? 'starts' : 'games'}</span></div>)}</div></Card>}
   </>;
-}
-export function HexCard({ s, zones }: { s: number[][] | null; zones: any }) {
-  return <Card t="Favorite spots" w="w6 fillh" className="noflip" r={<span className="xs dim">all shots that season</span>}><div className="pad">{!s ? <Load h={230} /> : s.length < 30 ? <Empty t="Not enough shots yet" /> : <HexShots d={s} lg={zones.lg.z} />}<p className="xs dim" style={{ marginTop: 8 }}>Bigger means more shots. Green beats the league from there, red trails it, grey is about even or too few to say.</p></div></Card>;
 }
 /** NBA only: what happens with the player on and off the floor, when they usually play, and who with. */
 export function FloorTime({ m, d }: any) {

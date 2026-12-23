@@ -1,9 +1,7 @@
 /** Charts for the deeper pages: game flow, rotations, shot heat, percentiles, scatter plots and pair grids. */
 import { useId, useMemo, type ReactNode } from 'react';
-import { zoneOf } from '../shared/court.ts';
 import type { League } from '../shared/markets.ts';
 import { logo, num, pct, sgn, team, useWidth } from './lib.ts';
-import { CourtLines, ZN } from './charts.tsx';
 import { Face, KV, tip, tint } from './ui.tsx';
 
 /** Three colours that stay apart for colour-blind readers in every pairing. Fixed order, one per player being compared. */
@@ -50,18 +48,6 @@ export function Rotation({ st, end, names }: { st: any[]; end: number; names: Ma
   </svg>}</div>;
 }
 
-/* ---------- shooting ---------- */
-/** Bigger hexagons are favourite spots. Colour compares makes around the spot with what the league shoots from the same zones. */
-export function HexShots({ d, lg }: { d: number[][]; lg: number[] }) {
-  const R = 1.35, bins = useMemo(() => {
-    const M = new Map<string, { x: number; y: number; n: number }>(), dx = R * Math.sqrt(3), dy = R * 1.5, S = d.filter((s) => s[1] < 33);
-    for (const s of S) { const r0 = Math.round(s[1] / dy); let best = [1e9, 0, 0]; for (const r of [r0 - 1, r0, r0 + 1]) { const o = r & 1 ? dx / 2 : 0, c = Math.round((s[0] - o) / dx), q = Math.hypot(s[0] - c * dx - o, s[1] - r * dy); if (q < best[0]) best = [q, c, r]; } const [, c, r] = best, k = `${c},${r}`, b = M.get(k) ?? M.set(k, { x: c * dx + (r & 1 ? dx / 2 : 0), y: r * dy, n: 0 }).get(k)!; b.n++; }
-    const rate = (s: number[]) => { const z = zoneOf(s[0], s[1], s[3] === 3); return lg[z * 2] / Math.max(1, lg[z * 2 + 1]); };
-    return [...M.values()].map((b) => { const near = S.map((s) => [Math.hypot(s[0] - b.x, s[1] - b.y), s] as const).sort((p, q) => p[0] - q[0]).filter((x, i) => x[0] <= 3.2 || (i < 8 && x[0] <= 5)).map((x) => x[1]); return { ...b, m: near.filter((s) => s[2]).length, a: near.length, x3: near.filter((s) => s[3] === 3).length, e: near.reduce((q, s) => q + rate(s), 0) / Math.max(1, near.length) }; });
-  }, [d, lg]), mx = Math.max(3, [...bins].sort((a, b) => b.n - a.n)[Math.min(3, bins.length - 1)]?.n ?? 3);
-  const hex = (x: number, y: number, r: number) => Array.from({ length: 6 }, (_, i) => { const t = (Math.PI / 3) * i + Math.PI / 6; return `${(x + r * Math.cos(t)).toFixed(2)},${(y + r * Math.sin(t)).toFixed(2)}`; }).join(' ');
-  return <svg viewBox="0 0 50 39" style={{ width: '100%', display: 'block' }} role="img" aria-label={`${d.length} shots grouped by spot`} onPointerLeave={() => tip(null)}><CourtLines />{bins.map((b) => { const q = b.m / b.a, k = b.a < 5 ? 0 : Math.max(-1, Math.min(1, (q - b.e) / 0.16)); return <polygon key={`${b.x},${b.y}`} points={hex(b.x, b.y + 5.25, R * (0.34 + 0.6 * Math.sqrt(Math.min(1, b.n / mx))))} style={{ fill: Math.abs(k) < 0.12 ? 'var(--push)' : `color-mix(in srgb, var(--${k > 0 ? 'hit' : 'miss'}) ${Math.round(38 + Math.abs(k) * 62)}%, var(--push))` }} onPointerMove={(e) => tip(e, <><b>{ZN[zoneOf(b.x, b.y, b.x3 > b.a / 2)]}</b><KV k="Shots here" v={b.n} /><KV k="Made around here" v={`${b.m} of ${b.a} (${pct(q)})`} /><KV k="League from there" v={pct(b.e)} /></>)} />; })}</svg>;
-}
 
 /* ---------- people against their position ---------- */
 const pcol = (p: number) => (p >= 80 ? 'var(--hit)' : p >= 60 ? 'color-mix(in srgb,var(--hit) 55%,var(--push))' : p > 40 ? 'var(--push)' : p > 20 ? 'color-mix(in srgb,var(--miss) 55%,var(--push))' : 'var(--miss)');

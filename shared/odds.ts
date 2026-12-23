@@ -40,6 +40,12 @@ export const parlayDecimal = (legs: Odds[]): number | null =>
     return acc == null || d == null ? null : acc * d;
   }, 1);
 
+/** Reads a typed price in either style: -110, +120, 1.91 or 2.2. */
+export function parsePrice(x: string): number | null {
+  const s = x.trim(), n = Number(s);
+  return /^\d+([.,]\d+)?$/.test(s) && n > 1 && n < 100 ? toAmerican(n) : parseAmerican(s);
+}
+
 export function parseAmerican(x: unknown): number | null {
   if (x == null) return null;
   const s = String(x).trim().toUpperCase();

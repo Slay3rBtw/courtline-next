@@ -1,7 +1,7 @@
 {
   "name": "courtline",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -12,6 +12,7 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "ingest": "tsx scripts/ingest.ts",
     "check": "tsc --noEmit",
+    "password": "tsx scripts/password.ts",
     "test": "tsx --test test/*.test.ts",
     "build:preview": "vite build --mode preview --outDir dist-preview && tsx scripts/preview.ts"
   },

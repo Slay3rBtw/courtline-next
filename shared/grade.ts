@@ -3,7 +3,7 @@ import { noVig, parlayDecimal, toDecimal, type Odds } from './odds.ts';
 
 export type Result = 'win' | 'loss' | 'push' | 'void' | 'pending';
 export interface Leg { kind: 'prop' | 'spread' | 'total' | 'ml' | 'teamTotal'; g: string; league: League; label: string; sub: string; side: 'over' | 'under' | 'home' | 'away'; team?: 'home' | 'away'; line: number | null; odds: Odds; book: string | null; p?: string; m?: string; start: number }
-export interface Bet { id: string; at: number; type: 'single' | 'parlay' | 'ladder'; legs: Leg[]; stake: number; odds: Odds; manual?: Result; group?: string }
+export interface Bet { id: string; at: number; type: 'single' | 'parlay' | 'ladder'; legs: Leg[]; /** Units. */ stake: number; /** Money, when the bet was tracked. Older bets only have units. */ amt?: number; odds: Odds; manual?: Result; group?: string }
 export interface TrackGame { state: string; start: number; detail: string | null; home: string; away: string; hs: number | null; as: number | null; final: boolean; close: any; p: Record<string, { s: StatLine | null; official: boolean; listed: boolean; line: Record<string, [number, number | null, number | null]> }> }
 export interface LegState { r: Result; now: number | null; note: string | null; live: boolean }
 

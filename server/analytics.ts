@@ -178,7 +178,7 @@ const spots = (l: League, pid: string, opp: string) => cached(`sp:${l}:${pid}:${
 /** Days off before a game. 0 is a back-to-back. */
 export const restMap = (l: League) => cached(`rest:${l}`, () => { const m = new Map<string, number>(), t = new Map<string, number>(); for (const g of [...games.values()].filter((x) => x.league === l && x.state !== 'off').sort((a, b) => a.start - b.start)) for (const k of [g.home, g.away]) { const x = t.get(k); if (x) m.set(`${g.id}|${k}`, Math.min(9, Math.round((g.start - x) / DAY) - 1)); t.set(k, g.start); } return m; });
 /** Regulars who are ruled out right now. */
-const outNow = (l: League, t: string) => cached(`us:out:${l}:${t}`, () => usage(l, t).filter((u: any) => u.inj && /out|reserve|suspen/i.test(u.inj.status) && (l === 'NBA' ? u.v.min >= 20 : u.v.snapPct >= 45)).map((u) => u.id));
+export const outNow = (l: League, t: string) => cached(`us:out:${l}:${t}`, () => usage(l, t).filter((u: any) => u.inj && /out|reserve|suspen/i.test(u.inj.status) && (l === 'NBA' ? u.v.min >= 20 : u.v.snapPct >= 45)).map((u) => u.id));
 
 /* ---------- props board ---------- */
 export const hits = (l: League, pg: PG[], mk: string, line: number) => {
@@ -219,7 +219,7 @@ export function priceRow(l: League, pid: string, opp: string, mk: string, ls: Li
 export const upcomingFor = (l: League, team: string): Game | null => cached(`up:${l}:${team}`, () => { let b: Game | null = null; for (const g of games.values()) if (g.league === l && (g.state === 'pre' || g.state === 'in') && (g.home === team || g.away === team) && g.start > Date.now() - 6 * 3600e3 && (!b || g.start < b.start)) b = g; return b; });
 
 export const board = (l: League) => cached(`board:${l}`, () => {
-  const s = season(l), out: any[] = [], gs = new Map<string, Game>();
+  const s = season(l), out: any[] = [], gs = new Map<string, Game>(), rm = restMap(l);
   for (const [k, mk] of lines) {
     const i = k.indexOf('|'), g = games.get(k.slice(0, i));
     if (!g || g.league !== l || g.state !== 'pre' || g.start < Date.now() - 3600e3) continue;
@@ -232,7 +232,7 @@ export const board = (l: League) => cached(`board:${l}`, () => {
       const vals = all.slice(-10).map((x) => statValue(l, x.s, m)), d = dvpCell(l, opp, posGroup(p), m.split('.').pop()!);
       const av = cur.map((x) => statValue(l, x.s, m)).filter((v): v is number => v != null);
       let st = 0; for (let j = all.length - 1; j >= 0; j--) { const v = statValue(l, all[j].s, m); if (v == null || v === q.line) break; const sg = v > q.line ? 1 : -1; if (!st) st = sg; else if (Math.sign(st) === sg) st += sg; else break; }
-      out.push({ g: g.id, p: pid, m, ...q, l5: h(all.slice(-5)), l10: h(all.slice(-10)), l20: h(all.slice(-20)), sz: h(cur), h2h: h(all.filter((x) => x.opp === opp).slice(-8)), avg: av.length ? r1(av.reduce((a, b) => a + b, 0) / av.length) : null, vals, d: d ? [d.r, d.d] : null, st, home, opp, med: av.length ? [...av].sort((a, b) => a - b)[av.length >> 1] : null, gr: grade(l, pid, opp, m), sp: spots(l, pid, opp) });
+      out.push({ g: g.id, p: pid, m, ...q, l5: h(all.slice(-5)), l10: h(all.slice(-10)), l20: h(all.slice(-20)), sz: h(cur), h2h: h(all.filter((x) => x.opp === opp).slice(-8)), avg: av.length ? r1(av.reduce((a, b) => a + b, 0) / av.length) : null, vals, d: d ? [d.r, d.d] : null, st, home, opp, med: av.length ? [...av].sort((a, b) => a - b)[av.length >> 1] : null, gr: grade(l, pid, opp, m), sp: spots(l, pid, opp), rest: rm.get(`${g.id}|${p.team}`) ?? null, orest: rm.get(`${g.id}|${opp}`) ?? null, miss: outNow(l, p.team).filter((x) => x !== pid).length, omiss: outNow(l, opp).length });
     }
   }
   const ps: Record<string, any> = {}; for (const r of out) ps[r.p] ??= { ...cardP(r.p), mins: (() => { const a = (byPlayer.get(r.p) ?? []).filter(played).slice(-10); return a.length ? r1(a.reduce((x, y) => x + (y.s.min ?? y.s.snaps ?? 0), 0) / a.length) : null; })() };
