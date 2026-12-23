@@ -1,7 +1,7 @@
 process.env.DB_FILE = '/tmp/courtline-test.db';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-const { zoneOf, shotType, parseOdds } = await import('../server/nba.ts');
+const { zoneOf, shotType, parseOdds, parseSummary } = await import('../server/nba.ts');
 const { csv, easternToUtc, buildNfl } = await import('../server/nfl.ts');
 const { marketFromLabel, findEvent } = await import('../server/props.ts');
 const { abbr, normName } = await import('../server/teams.ts');
@@ -25,3 +25,14 @@ test('live NFL box score reads the stats that props use', () => {
   const [r] = parseNflBox(d); assert.equal(r.team, abbr('NFL', 'WAS')); assert.equal(r.s.cmp, 21); assert.equal(r.s.passYds, 244); assert.equal(r.s.rushYds, 31); assert.equal(r.s.atd, 1); assert.equal(r.s.longCmp, undefined);
 });
 void parseOdds;
+
+test('assists keep the spot the teammate scored from, and nothing is counted twice', () => {
+  const ath = (id: string, ast: string) => ({ athlete: { id, displayName: id, position: { abbreviation: 'G' } }, starter: true, stats: ['30', '4', '0', ast, '0', '0', '0', '1-2', '0-0', '0-0'] });
+  const play = (who: string[], text: string, x: number, y: number, made: boolean, pts = 2) => ({ shootingPlay: true, scoringPlay: made, scoreValue: made ? pts : 0, pointsAttempted: pts, text, type: { text: 'Jump Shot' }, period: { number: 1 }, coordinate: { x, y }, participants: who.map((id) => ({ athlete: { id } })) });
+  const d = { header: { competitions: [{ competitors: [{ homeAway: 'home', team: { id: '1', abbreviation: 'LAL' }, linescores: [] }, { homeAway: 'away', team: { id: '2', abbreviation: 'DEN' }, linescores: [] }] }] },
+    boxscore: { players: [{ team: { id: '1', abbreviation: 'LAL' }, statistics: [{ keys: ['minutes', 'points', 'rebounds', 'assists', 'steals', 'blocks', 'turnovers', 'fieldGoalsMade-fieldGoalsAttempted', 'threePointFieldGoalsMade-threePointFieldGoalsAttempted', 'freeThrowsMade-freeThrowsAttempted'], athletes: [ath('10', '3'), ath('11', '0')] }] }], teams: [] },
+    plays: [play(['11', '10'], 'A makes layup (B assists)', 25, 1, true), play(['11', '10'], 'A makes three point jumper (B assists)', 2, 3, true, 3), play(['11', '10'], 'A misses jumper (B blocks)', 25, 12, false), play(['11'], 'A makes jumper', 25, 12, true), play(['11', '10'], 'A makes jumper (B assists)', -214748340, 0, true)] };
+  const r = parseSummary(d), me = r.rows.find((x) => x.player === 'NBA:10')!;
+  assert.deepEqual(me.s.az, [1, 0, 0, 1, 0, 0]); assert.deepEqual(r.assists, [{ player: 'NBA:10', d: [[25, 1, 2, 1, 8, 11], [2, 3, 3, 1, 8, 11]] }]);
+  assert.deepEqual(r.rows.find((x) => x.player === 'NBA:11')!.s.az, [0, 0, 0, 0, 0, 0], 'read, none found');
+});

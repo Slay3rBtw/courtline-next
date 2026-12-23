@@ -11,20 +11,20 @@ const DAY = 864e5;
 export const cardP = (id: string) => { const p = players.get(id); return p ? { id, name: p.name, pos: p.pos, team: p.team, img: p.img, inj: p.inj ? { status: p.inj.status, part: p.inj.part, back: p.inj.back, note: p.inj.note } : null } : { id, name: 'Unknown', pos: '', team: '', img: null, inj: null }; };
 
 /* ---------- team tables ---------- */
-interface TG { g: Game; team: string; opp: string; home: boolean; pf: number; pa: number; s: Record<string, number>; z: number[]; t: number[]; pz: number[]; rg: number[]; tm: any }
+interface TG { g: Game; team: string; opp: string; home: boolean; pf: number; pa: number; s: Record<string, number>; z: number[]; t: number[]; pz: number[]; rg: number[]; /** Assisted baskets by zone, or null when the game has not been read for passers. */ az: number[] | null; tm: any }
 /** One row per team per finished game, summed from player box scores. */
 const teamGames = (l: League, s: number) => cached(`tg:${l}:${s}`, () => {
   const out: TG[] = [];
   for (const g of leagueGames(l, s)) {
     if (g.state !== 'post' || g.stats !== 2 || g.hs == null || g.stype === 1) continue;
     for (const home of [true, false]) {
-      const team = home ? g.home : g.away, opp = home ? g.away : g.home, sum: Record<string, number> = {}, z = new Array(12).fill(0), t = new Array(18).fill(0), pz = new Array(36).fill(0), rg = new Array(14).fill(0);
+      const team = home ? g.home : g.away, opp = home ? g.away : g.home, sum: Record<string, number> = {}, z = new Array(12).fill(0), t = new Array(18).fill(0), pz = new Array(36).fill(0), rg = new Array(14).fill(0); let az: number[] | null = null;
       for (const x of byGame.get(g.id) ?? []) {
         if (x.team !== team || x.s.dnp) continue;
         for (const [k, v] of Object.entries(x.s)) if (typeof v === 'number') sum[k] = (sum[k] ?? 0) + v;
-        x.s.z?.forEach((v: number, i: number) => (z[i] += v)); x.s.t?.forEach((v: number, i: number) => (t[i] += v)); x.s.pz?.forEach((v: number, i: number) => (pz[i] += v)); x.s.rg?.forEach((v: number, i: number) => (rg[i] += v));
+        x.s.z?.forEach((v: number, i: number) => (z[i] += v)); x.s.t?.forEach((v: number, i: number) => (t[i] += v)); x.s.pz?.forEach((v: number, i: number) => (pz[i] += v)); x.s.rg?.forEach((v: number, i: number) => (rg[i] += v)); if (x.s.az) { az ??= new Array(6).fill(0) as number[]; x.s.az.forEach((v: number, i: number) => (az![i] += v)); }
       }
-      out.push({ g, team, opp, home, pf: home ? g.hs! : g.as!, pa: home ? g.as! : g.hs!, s: sum, z, t, pz, rg, tm: g.j.tm?.[team] ?? {} });
+      out.push({ g, team, opp, home, pf: home ? g.hs! : g.as!, pa: home ? g.as! : g.hs!, s: sum, z, t, pz, rg, az, tm: g.j.tm?.[team] ?? {} });
     }
   }
   return out;
@@ -84,6 +84,7 @@ export const zoneTable = (l: League, s: number) => cached(`zt:${l}:${s}`, () => 
   for (const [k, n] of Object.entries(W)) lg[k] = new Array(n).fill(0);
   for (const x of teamGames(l, s)) for (const [m, t] of [[off, x.team], [def, x.opp]] as const) {
     const o = m.get(t) ?? m.set(t, { n: 0, ...Object.fromEntries(Object.entries(W).map(([k, n]) => [k, new Array(n).fill(0)])) }).get(t)!; o.n++;
+    if (x.az) { o.az ??= new Array(6).fill(0); o.an = (o.an ?? 0) + 1; x.az.forEach((v, i) => { o.az[i] += v; if (m === off) (lg.az ??= new Array(6).fill(0))[i] += v; }); if (m === off) lg.an = (lg.an ?? 0) + 1; }
     for (const k of Object.keys(W)) (x as any)[k].forEach((v: number, i: number) => { o[k][i] += v; if (m === off) lg[k][i] += v; });
   }
   // Rank each zone by what it gives up per attempt. 1 = toughest.
@@ -93,6 +94,8 @@ export const zoneTable = (l: League, s: number) => cached(`zt:${l}:${s}`, () => 
     for (let i = 0; i < n; i++) [...m.values()].sort((a, b) => (asc ? 1 : -1) * (val(a[key], i) - val(b[key], i))).forEach((o, k) => (o.rk[key][i] = k + 1));
   };
   for (const [m, asc] of [[def, true], [off, false]] as const) {
+    // Assists are ranked by how many a game, and only once every team has some games read.
+    if (l === 'NBA' && lg.az && [...m.values()].every((o) => o.an)) for (let i = 0; i < 6; i++) [...m.values()].sort((a, b) => (asc ? 1 : -1) * (a.az[i] / a.an - b.az[i] / b.an)).forEach((o, k) => (((o.rk ??= {}).az ??= new Array(6).fill(0))[i] = k + 1));
     if (l === 'NBA') for (const k of ['z', 't']) rank(m, k, 2, (a, i) => a[i * 2] / Math.max(1, a[i * 2 + 1]), asc);
     else { rank(m, 'pz', 3, (a, i) => a[i * 3 + 2] / Math.max(1, a[i * 3]), asc); rank(m, 'rg', 2, (a, i) => a[i * 2 + 1] / Math.max(1, a[i * 2]), asc); }
   }
@@ -148,12 +151,13 @@ const foeRanks = (l: League, s: number, last: number) => cached(`foe:${l}:${s}:$
     const o = last ? by.get(t)!.slice(-last) : by.get(t)!, a = last ? (own.get(t) ?? []).slice(-last) : own.get(t) ?? [], n = Math.max(1, o.length), sum = (b: TG[], k: string) => b.reduce((q, y) => q + (y.s[k] ?? 0), 0), tm = (b: TG[], k: string) => b.reduce((q, y) => q + (y.tm[k] ?? 0), 0), per = (x: number, y: number) => x / Math.max(1, y);
     if (l === 'NBA') {
       const poss = (b: TG[]) => sum(b, 'fga') + 0.44 * sum(b, 'fta') - sum(b, 'oreb') + (tm(b, 'tov') || sum(b, 'tov')), p = (poss(a) + poss(o)) / 2, mins = sum(a, 'min') / 5 / n;
-      return [t, { def: per(o.reduce((q, y) => q + y.pf, 0), p), pace: -((p / n) * 48) / Math.max(48, mins), efg: per(sum(o, 'fgm') + 0.5 * sum(o, 'tpm'), sum(o, 'fga')), paint: tm(o, 'paint') / n, fb: tm(o, 'fb') / n, tpa: sum(o, 'tpa') / n, tpm: sum(o, 'tpm') / n, tpp: per(sum(o, 'tpm'), sum(o, 'tpa')), fta: sum(o, 'fta') / n, reb: sum(o, 'reb') / n, oreb: sum(o, 'oreb') / n, ast: sum(o, 'ast') / n, stl: sum(o, 'stl') / n, blk: sum(o, 'blk') / n, tov: (tm(o, 'tov') || sum(o, 'tov')) / n, ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`z${i}`, per(add(o, 'z', [i * 2]), add(o, 'z', [i * 2 + 1]))])), ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 8].map((i) => [`t${i}`, per(add(o, 't', [i * 2]), add(o, 't', [i * 2 + 1]))])) } as Record<string, number>];
+      return [t, { def: per(o.reduce((q, y) => q + y.pf, 0), p), pace: -((p / n) * 48) / Math.max(48, mins), efg: per(sum(o, 'fgm') + 0.5 * sum(o, 'tpm'), sum(o, 'fga')), paint: tm(o, 'paint') / n, fb: tm(o, 'fb') / n, tpa: sum(o, 'tpa') / n, tpm: sum(o, 'tpm') / n, tpp: per(sum(o, 'tpm'), sum(o, 'tpa')), fta: sum(o, 'fta') / n, reb: sum(o, 'reb') / n, oreb: sum(o, 'oreb') / n, ast: sum(o, 'ast') / n, stl: sum(o, 'stl') / n, blk: sum(o, 'blk') / n, tov: (tm(o, 'tov') || sum(o, 'tov')) / n, ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`z${i}`, per(add(o, 'z', [i * 2]), add(o, 'z', [i * 2 + 1]))])), ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 8].map((i) => [`t${i}`, per(add(o, 't', [i * 2]), add(o, 't', [i * 2 + 1]))])), ...(() => { const h = o.filter((y) => y.az); return Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`a${i}`, h.length ? h.reduce((q, y) => q + y.az![i], 0) / h.length : NaN])); })() } as Record<string, number>];
     }
     const pz = (c: number[]) => per(add(o, 'pz', c.map((i) => i * 3 + 2)), add(o, 'pz', c.map((i) => i * 3))), rg = (c: number[]) => per(add(o, 'rg', c.map((i) => i * 2 + 1)), add(o, 'rg', c.map((i) => i * 2)));
     return [t, { def: (tm(o, 'pass') + tm(o, 'rush')) / n, opp: o.reduce((q, y) => q + y.pf, 0) / n, pace: -(tm(a, 'att') + tm(a, 'car')) / n, epa: (tm(o, 'pepa') + tm(o, 'repa')) / n, fd: tm(o, 'fd') / n, sack: -tm(a, 'sacks') / n, tk: tm(o, 'to') / n, pass: tm(o, 'pass') / n, att: tm(o, 'att') / n, ypa: per(tm(o, 'pass'), tm(o, 'att')), d0: pz([0, 1, 2]), d1: pz([3, 4, 5]), d2: pz([6, 7, 8]), d3: pz([9, 10, 11]), s0: pz([0, 3, 6, 9]), s1: pz([1, 4, 7, 10]), s2: pz([2, 5, 8, 11]), rush: tm(o, 'rush') / n, car: tm(o, 'car') / n, ypc: per(tm(o, 'rush'), tm(o, 'car')), r0: rg([2, 3, 4]), r1: rg([1, 5]), r2: rg([0, 6]) } as Record<string, number>];
   }) as [string, Record<string, number>][]);
-  FOE[l].forEach((f, j) => [...T].sort((a, b) => V.get(a)![f.k] - V.get(b)![f.k]).forEach((t, i) => (out[t][j] = i + 1)));
+  // A category with a team missing is left unranked (0) rather than guessed.
+  FOE[l].forEach((f, j) => T.some((t) => !Number.isFinite(V.get(t)![f.k])) ? T.forEach((t) => (out[t][j] = 0)) : [...T].sort((a, b) => V.get(a)![f.k] - V.get(b)![f.k]).forEach((t, i) => (out[t][j] = i + 1)));
   return out;
 });
 /** All opponent ranks a page can filter by: teams, then each position, for every season and for recent form this season. */
@@ -272,7 +276,7 @@ export const board = (l: League) => cached(`board:${l}`, () => {
     const a = (byPlayer.get(id) ?? []).filter((x) => x.g.season === s && played(x)), w = (b: PG[]) => (b.length ? b.reduce((q, x) => q + (l === 'NBA' ? x.s.min : x.s.snapPct ?? 0), 0) / b.length : null), m5 = w(a.slice(-5)), m = w(a), k = l === 'NBA' ? 'z' : players.get(id)?.pos === 'QB' ? 'pz' : 'rz', me = new Array(l === 'NBA' ? 6 : 4).fill(0);
     for (const x of a) x.s[k]?.forEach((v: number, i: number) => { if (l === 'NBA') { if (i % 2) me[i >> 1] += v; } else if (i % 3 === 0) me[Math.floor(i / 9)] += v; });
     const tot = me.reduce((q, x) => q + x, 0);
-    ps[id].mt = a.length >= 8 && m5 != null ? r1(m5 - m!) : null; ps[id].st = l === 'NBA' ? a.at(-1)?.s.st ?? null : null; ps[id].zs = tot >= (l === 'NBA' ? 40 : 15) ? me.map((x) => Math.round((100 * x) / tot)) : null;
+    ps[id].mt = a.length >= 8 && m5 != null ? r1(m5 - m!) : null; ps[id].st = l === 'NBA' ? a.at(-1)?.s.st ?? null : null; const as = l === 'NBA' ? a.reduce((q, x) => { x.s.az?.forEach((v: number, i: number) => (q[i] += v)); return q; }, new Array(6).fill(0) as number[]) : [], at = as.reduce((q, x) => q + x, 0); ps[id].as = at >= 20 ? as.map((x) => Math.round((100 * x) / at)) : null; ps[id].zs = tot >= (l === 'NBA' ? 40 : 15) ? me.map((x) => Math.round((100 * x) / tot)) : null;
   }
   const tr = Object.fromEntries([...new Set(out.flatMap((r) => [r.opp, ps[r.p].team]))].map((t) => { const x = tt.get(t); return [t, x ? { def: x.rank[l === 'NBA' ? 'drtg' : 'oypg'], off: x.rank[l === 'NBA' ? 'ortg' : 'ypg'], pace: x.rank[l === 'NBA' ? 'pace' : 'plays'] } : null]; }));
   return { rows: out, players: ps, teams: tr, games: [...gs.values()].sort((a, b) => a.start - b.start).map(gameCard) };
@@ -363,7 +367,7 @@ export function playerView(id: string) {
     player: { ...cardP(id), league: l, jersey: p.jersey, ht: p.ht, age: p.age, exp: p.exp, roster: p.roster, depth: p.depth, inj: p.inj }, season: s, game: up ? gameCard(up) : null, opp, home: up ? up.home === p.team : null,
     ranks, pctl, peers: ld.length, grades: opp ? Object.fromEntries(MODELED[l].map((m) => [m, grade(l, id, opp, m)]).filter((x) => x[1])) : {}, tonight: up ? { rest: restMap(l).get(`${up.id}|${p.team}`) ?? null, home: up.home === p.team, sp: up.odds?.close?.spread == null ? null : up.home === p.team ? up.odds.close.spread : -up.odds.close.spread } : null,
     mates: mates.map((x) => ({ ...cardP(x.m.id), w: r1(x.w) })), logs, props, projs, alts,
-    zones: l === 'NBA' ? { z: agg('z', 12, cur), t: agg('t', 18, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg } : { pz: agg(p.pos === 'QB' ? 'pz' : 'rz', 36, cur), rg: agg('rg', 14, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg },
+    zones: l === 'NBA' ? { z: agg('z', 12, cur), t: agg('t', 18, cur), az: agg('az', 6, cur), an: cur.filter((x) => x.s.az).length, n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg } : { pz: agg(p.pos === 'QB' ? 'pz' : 'rz', 36, cur), rg: agg('rg', 14, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg },
     dvp: dRow ? { pos, season: dRow, last: dRow10 } : null, usage: usage(l, p.team).slice(0, 12), similar: opp ? similar(id, opp) : [],
     oppTeam: opp ? teamTable(l, s).rows.find((x) => x.team === opp) ?? null : null, cols: COLS[l],
   };
@@ -386,6 +390,12 @@ export function playerShots(id: string, sn: number) {
   const out: number[][] = [];
   for (const r of db.prepare('SELECT s.game,s.d,g.season,g.start,g.home,g.away FROM shots s JOIN games g ON g.id=s.game WHERE s.player=? AND g.season=? ORDER BY g.start').all(id, sn) as any[]) for (const x of JSON.parse(r.d)) out.push([...x, Math.round(r.start / 1000)]);
   return out;
+}
+/** Every assist with a recorded spot: x, y, points, period, shot type, scorer, game time. */
+export function playerAssists(id: string, sn: number) {
+  const d: number[][] = [], who: Record<string, string> = {}, read = (byPlayer.get(id) ?? []).filter((x) => x.g.season === sn && x.g.stype !== 1 && played(x));
+  for (const r of db.prepare('SELECT a.d,g.start FROM asts a JOIN games g ON g.id=a.game WHERE a.player=? AND g.season=? ORDER BY g.start').all(id, sn) as any[]) for (const x of JSON.parse(r.d)) { d.push([...x, Math.round(r.start / 1000)]); who[x[5]] ??= cardP(`NBA:${x[5]}`).name; }
+  return { d, who, days: read.filter((x) => x.s.az).map((x) => Math.round(x.g.start / 1000)), games: read.length, ast: read.reduce((q, x) => q + (x.s.az ? x.s.ast ?? 0 : 0), 0) };
 }
 
 /* ---------- leaders ---------- */

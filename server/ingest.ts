@@ -16,7 +16,7 @@ const now = () => Date.now();
 export const currentSeason = (l: League, d = new Date()) => (l === 'NBA' ? (d.getUTCMonth() >= 8 ? d.getUTCFullYear() + 1 : d.getUTCFullYear()) : d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1);
 const KEEP = Math.max(1, Number(process.env.SEASONS || 3));
 /** Raised when finished games need reading again because more is taken from them. */
-const NBA_V = 2, NFL_V = 2;
+const NBA_V = 3, NFL_V = 2;
 export const seasons = (l: League) => Array.from({ length: KEEP }, (_, i) => currentSeason(l) - i);
 
 const q = {
@@ -28,6 +28,7 @@ const q = {
     odds=COALESCE(excluded.odds,games.odds), j=json_patch(COALESCE(games.j,'{}'),excluded.j)`),
   pg: db.prepare('INSERT OR REPLACE INTO pg VALUES(?,?,?,?,?,?)'),
   shots: db.prepare('INSERT OR REPLACE INTO shots VALUES(?,?,?)'),
+  asts: db.prepare('INSERT OR REPLACE INTO asts VALUES(?,?,?)'),
   line: db.prepare(`INSERT INTO lines VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(game,player,market,book) DO UPDATE SET line=excluded.line,o=excluded.o,u=excluded.u,
     l0=COALESCE(lines.l0,excluded.l0),o0=COALESCE(lines.o0,excluded.o0),u0=COALESCE(lines.u0,excluded.u0),ts=excluded.ts`),
   cur: db.prepare('SELECT line,o,u FROM lines WHERE game=? AND player=? AND market=? AND book=?'),
@@ -143,6 +144,7 @@ export async function ingestNbaGame(id: string) {
   tx(() => {
     putRows(id, p.rows, g.start, 'NBA');
     for (const s of p.shots) q.shots.run(id, s.player, JSON.stringify(s.d.map((x) => [x[0], x[1], x[2], x[3], x[4], x[6]])));
+    for (const s of p.assists) q.asts.run(id, s.player, JSON.stringify(s.d));
     db.prepare("UPDATE games SET stats=2, hs=?, aws=?, odds=COALESCE(?,odds), j=json_patch(COALESCE(j,'{}'),?) WHERE id=?").run(hs, as, od ? JSON.stringify(od) : null, JSON.stringify({ q: p.q, tm: p.team, mis: p.mismatches, refs: d.gameInfo?.officials?.map((o: any) => o.displayName) ?? [], att: d.gameInfo?.attendance ?? null, v: NBA_V }), id);
     if (fl) q.flow.run(id, JSON.stringify(fl));
   });

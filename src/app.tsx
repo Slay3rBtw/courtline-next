@@ -16,6 +16,7 @@ import { PlayerPage } from './pages/player.tsx';
 import { Defense, Injuries, Leaders, TeamPage, Teams } from './pages/teams.tsx';
 import { Bets } from './pages/bets.tsx';
 import { Lab } from './pages/lab.tsx';
+import { Hat, Lights, Snow, useFestive } from './festive.tsx';
 import { SettingsPage, Status } from './pages/status.tsx';
 import { Combos, First, Sheet } from './pages/tonight.tsx';
 import { Compare, Explore, Power, Refs } from './pages/research.tsx';
@@ -55,7 +56,7 @@ export function App() {
   useEffect(() => { document.title = `${page === 'home' ? 'NBA and NFL props' : `${NAV.find((n) => n[0] === here)?.[1] ?? 'CourtLine'} · ${l}`} · CourtLine`; }, [here, l]);
   const flip = () => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }));
   return <>
-    <header className="top"><button className="ic back" disabled={!from} title={from ? `Back to ${fromName}` : 'Nothing to go back to yet'} aria-label={from ? `Back to ${fromName}` : 'Back'} onClick={() => back()}><ArrowLeft size={20} />{from && <span className="hide-m">{fromName}</span>}</button><A to="/" className="brand" aria-label="CourtLine home"><Mark /><span className="hide-m">CourtLine</span></A>
+    <Snow /><header className="top"><Lights /><button className="ic back" disabled={!from} title={from ? `Back to ${fromName}` : 'Nothing to go back to yet'} aria-label={from ? `Back to ${fromName}` : 'Back'} onClick={() => back()}><ArrowLeft size={20} />{from && <span className="hide-m">{fromName}</span>}</button><A to="/" className="brand" aria-label="CourtLine home"><Mark /><span className="hide-m">CourtLine</span></A>
       <div className="lg" role="group" aria-label="League">{(['NBA', 'NFL'] as League[]).map((x) => <button key={x} aria-pressed={x === l} onClick={() => { settings.set((s) => ({ ...s, league: x })); const k = NAV.some((n) => n[0] === here) ? here : ''; go(page === 'home' ? '/' : k === 'bets' ? '/bets' : lgPath(x, k)); }}>{x}</button>)}</div>
       <nav className="main hide-m" aria-label="Main"><A to="/" aria-current={page === 'home' ? 'true' : undefined}>Home</A>{GROUPS.map((g) => <A key={g[0]} to={to(g[1][0][0])} aria-current={group === g ? 'true' : undefined}>{g[0]}</A>)}</nav>
       <div className="e"><button className="find" onClick={() => setFind(true)} aria-label="Search players and teams"><Search size={17} /><span>Search</span><kbd>/</kbd></button><button className="ic hide-m" title={dark ? 'Light theme' : 'Dark theme'} aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={flip}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button><A to="/settings" className="ic hide-m" title="Settings" aria-label="Settings"><Settings2 size={18} /></A>{!PREVIEW && me.user && <A to="/settings" className="ic hide-m" title={me.user.name} aria-label="Your account"><CircleUser size={19} /></A>}<SignIn /><button className="slipb" onClick={() => ui.set({ open: !U.open })}>Slip{S.length > 0 && ` · ${S.length}`}</button><button className="ic hide-d" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button></div></header>
@@ -104,7 +105,7 @@ function Filling() {
   const { x } = useLoading(4000, (d) => !d.active);
   return x?.active && x.total > 20 ? <p className="snap" role="status">Still downloading history, so some hit rates cover fewer games for now. {progress(x)}.</p> : null;
 }
-const Mark = () => <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden style={{ display: 'block' }}><path d="M2 17h28" stroke="var(--ink)" strokeWidth="2.6" /><rect x="5" y="5" width="5.4" height="10" fill="var(--hit)" /><rect x="13.3" y="19" width="5.4" height="9" fill="var(--miss)" /><rect x="21.6" y="9" width="5.4" height="6" fill="var(--hit)" /></svg>;
+const Mark = () => <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden style={{ display: 'block', overflow: 'visible' }}><path d="M2 17h28" stroke="var(--ink)" strokeWidth="2.6" /><rect x="5" y="5" width="5.4" height="10" fill="var(--hit)" /><rect x="13.3" y="19" width="5.4" height="9" fill="var(--miss)" /><rect x="21.6" y="9" width="5.4" height="6" fill="var(--hit)" />{useFestive() && <Hat />}</svg>;
 /** Live and coming games in one slim row that slides sideways. Tap one to open its matchup. */
 function Strip({ l, at }: { l: League; at: string }) {
   const { d } = useApi<any[]>(`upcoming/${l}`), still = settings.use().still, box = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null), one = useRef<HTMLDivElement>(null), [n, setN] = useState(3), m = useRef({ x: 0, push: 0, w: 1, hold: false, keys: false, down: null as null | number, from: 0, moved: false });

@@ -23,7 +23,7 @@ for (const l of ['NBA', 'NFL'] as const) {
   for (const u of [`foe/${l}`, `testmeta/${l}`, `boost/${l}`, `roles/${l}/${l === 'NBA' ? 5 : 3}`, `alts/${l}/${l === 'NBA' ? 'pts' : 'recYds'}`, ...['over', 'under'].map((side) => `tester/${l}?side=${side}&f=&m=`), ...START.map(([, side, f]) => `tester/${l}?side=${side}&f=${encodeURIComponent(f)}&m=`)]) await add(deep, u);
   for (const y of boot.seasons[l]) if (y !== s) await add(deep, `teams/${l}/${y}`);
   await pool(games, 6, async (g: string) => { const st = (core[`game/${g}`] as any).game?.state; await add(deep, `pairs/${g}`); if (st !== 'pre') await add(deep, `flow/${g}`).catch(() => null); });
-  await pool([...ids], 6, async (p) => { await add(people, `player/${p}`); await add(people, `more/${p}`); if (l === 'NBA') await add(people, `shots/${p}/${s}`); });
+  await pool([...ids], 6, async (p) => { await add(people, `player/${p}`); await add(people, `more/${p}`); if (l === 'NBA') { await add(people, `shots/${p}/${s}`); await add(people, `assists/${p}/${s}`); } });
   for (const row of board.rows) if (row.books.length > 1) core[`hist/${row.g}/${row.p}/${row.m}`] = await get(`hist/${row.g}/${row.p}/${row.m}`);
   ids.forEach((x) => img.add(x)); for (let k = 0; k < 10; k++) writeFileSync(`${out}players-${l.toLowerCase()}-${k}.json`, JSON.stringify(Object.fromEntries(Object.entries(people).filter(([u]) => u.split('/')[1].endsWith(String(k)))))); console.log(l, ids.size, 'players', games.length, 'games');
 }

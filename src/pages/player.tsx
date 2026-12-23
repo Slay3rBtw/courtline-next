@@ -6,7 +6,7 @@ import type { Leg } from '../../shared/grade.ts';
 import { ago, day, field, go, longName, logo, mean, median, num, odds, ord, pct, seasonName, settings, sgn, spct, spread, team, toggleLeg, useApi, useMedia, useQuery, when } from '../lib.ts';
 import { A, Book, Card, Cut, Def, Empty, Face, Fail, Ghost, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Ring, Rk, Seg, Switch, tint, tLink, useReveal } from '../ui.tsx';
 import { BarLog, Lines, Radar, Spread, Trend } from '../charts.tsx';
-import { ShotCard, TY } from '../court.tsx';
+import { AssistCard, ShotCard, TY } from '../court.tsx';
 import { active, CLEAR, GameFilters, GQ, passes, type Extra, type Q } from '../gamefilters.tsx';
 import { FieldCard } from '../field.tsx';
 import { propLeg } from './props.tsx';
@@ -51,7 +51,7 @@ function Research({ id, l }: { id: string; l: League }) {
   const X: Extra = { foe: foe.d, base, mk, pos: d.dvp?.pos ?? P.pos, season: d.season, line, prev: new Map(all.map((x, i) => [x.g, i ? statValue(l, all[i - 1].s, mk) : null])) }, f = all.filter((x) => passes(x, q, l, base, d.ranks, X)), W: [string, string, Log[]][] = [['5', 'L5', f.slice(-5)], ['10', 'L10', f.slice(-10)], ['15', 'L15', f.slice(-15)], ['20', 'L20', f.slice(-20)], ['30', 'L30', f.slice(-30)], ['szn', `${seasonName(l, d.season)}`, f.filter((x) => x.sn === d.season)], ...(d.opp ? [['h2h', `vs ${d.opp}`, f.filter((x) => x.opp === d.opp)] as [string, string, Log[]]] : []), ['all', 'All', f]], own = /^n(\d+)$/.exec(q.w), wk = own ? q.w : W.some((x) => x[0] === q.w) ? q.w : String(phone ? Math.min(10, st.win) : st.win), win = own ? f.slice(-Number(own[1])) : (W.find((x) => x[0] === wk) ?? W[3])[2];
   const wv = vals(win, l, mk), h = hit(wv, line), missing = win.length - wv.length, cur = all.filter((x) => x.sn === d.season), nf = active(q), best = prop?.[side], imp = best ? impliedProb(best.a) : null, rate = h[2] ? h[so] / h[2] : null;
   const gr = prop?.gr ?? d.grades[base], T = team(l, P.team), O = d.opp ? team(l, d.opp) : null, parts = market(l, base)!.stats, combo = parts.length > 1 && !per && st.stack, strips = st.strip ? (l === 'NBA' ? ['Min', 'Usg'] : ['Snap%']) : [];
-  const field2 = l === 'NFL' && (d.zones?.pz?.some((x: number) => x) || (d.zones?.rg?.some((x: number) => x) && /QB|RB|FB/.test(P.pos))), TABS: [string, string][] = [['', 'Overview'], ['profile', 'Profile'], ...(l === 'NBA' ? [['shots', 'Shooting'], ['floor', 'Floor time']] : field2 ? [['shots', 'Field maps']] : []) as [string, string][], ['splits', d.opp ? 'Splits and opponent' : 'Splits'], ['team', 'Role and teammates']], tab = TABS.some((t) => t[0] === q.v) ? q.v : '';
+  const field2 = l === 'NFL' && (d.zones?.pz?.some((x: number) => x) || (d.zones?.rg?.some((x: number) => x) && /QB|RB|FB/.test(P.pos))), TABS: [string, string][] = [['', 'Overview'], ['profile', 'Profile'], ...(l === 'NBA' ? [['shots', 'Shooting and assists'], ['floor', 'Floor time']] : field2 ? [['shots', 'Field maps']] : []) as [string, string][], ['splits', d.opp ? 'Splits and opponent' : 'Splits'], ['team', 'Role and teammates']], tab = TABS.some((t) => t[0] === q.v) ? q.v : '';
   const flt = <GameFilters q={{ ...q, w: wk }} set={set} d={d} l={l} base={base} mk={mk} line={line} so={so} all={all} x={X} shown={win.length} vals={vals} hit={hit} />;
   return <div className="stack">
     <section className="hero" style={field(T)}>
@@ -84,7 +84,7 @@ function Research({ id, l }: { id: string; l: League }) {
         <Form d={d} l={l} mk={mk} line={line} /><Snapshot m={mo.d} l={l} open={() => set({ v: 'profile' })} />
         <LogCard a={[...f].reverse()} l={l} mk={mk} line={line} so={so} /></>}
       {tab === 'profile' && <Profile m={mo.d} l={l} d={d} />}
-      {tab === 'shots' && (l === 'NBA' ? <><ShotCard d={d} id={id} /><ShotTypes d={d} l={l} /></> : <FieldCard d={d} />)}
+      {tab === 'shots' && (l === 'NBA' ? <><ShotCard d={d} id={id} /><AssistCard d={d} id={id} /><ShotTypes d={d} l={l} /></> : <FieldCard d={d} />)}
       {tab === 'floor' && <FloorTime m={mo.d} d={d} />}
       {tab === 'splits' && <><Splits d={d} l={l} mk={mk} base={base} line={line} so={so} q={q} set={(p: Q) => set({ ...p, v: '' })} /><SimilarCard d={d} l={l} mk={mk} so={so} /><Allows d={d} l={l} base={base} /></>}
       {tab === 'team' && <><Mates d={d} l={l} mk={mk} line={line} so={so} /><Role d={d} l={l} mk={mk} base={base} cur={cur} /></>}

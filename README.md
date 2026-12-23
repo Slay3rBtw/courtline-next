@@ -49,9 +49,10 @@ These are public feeds without a contract. If one changes or blocks requests, th
 
 ## What is in it
 
-- **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. 86 NBA and 74 NFL filters in one row of menus: hit rates over seven windows, price, averages, role, matchup, the opponent's rank in every defensive stat, shot zone and shot type (season or recent games), shot profile, game and injuries. They live in the address bar and can be saved.
+- **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. 98 NBA and 74 NFL filters in one row of menus: hit rates over seven windows, price, averages, role, matchup, the opponent's rank in every defensive stat, shot zone and shot type (season or recent games), shot profile, game and injuries. They live in the address bar and can be saved.
 - **Player research**: chart against the real closing lines, a filter panel (suggested, opponent ranks, splits, stats) with search, sliders and any number of games, up to 14 teammates in or out, prices and alternate lines, matchup radar, shot zones, splits, similar players and roles. Use the left and right arrow keys to change player, Shift with up and down to change stat.
-- **Player profile**: percentiles against regulars at the same position, scoring make-up, shooting zones (the player, the opponent's defense, both together, or every shot) or NFL field maps, minutes and score with the player on the floor, first baskets.
+- **Christmas touch**: lights, a hat on the logo and light snow from 1 December to 6 January. Turn it off in Settings.
+- **Player profile**: percentiles against regulars at the same position, scoring make-up, shooting zones (the player, the opponent's defense, both together, or every shot), assist zones (where the player's assists turn into baskets, who scores them, and how many the opponent allows from each spot) or NFL field maps, minutes and score with the player on the floor, first baskets.
 - **Cheat sheet**: every team coming up with expected points, rest and the defense they face, plus soft and tough spots by position.
 - **Combos**: how often two teammates' props landed in the same game. The slip shows the same history for everything on it.
 - **First to score**: who scores first, tips, and first touchdowns.

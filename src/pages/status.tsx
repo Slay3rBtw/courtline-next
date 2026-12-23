@@ -1,3 +1,4 @@
+import { inSeason } from '../festive.tsx';
 import { useEffect, useState } from 'react';
 import { AccountCard } from '../account.tsx';
 import { ago, bets, PREVIEW, boot, get, num, onVersion, pct, seasonName, settings } from '../lib.ts';
@@ -25,6 +26,7 @@ export function SettingsPage() {
     {s.wager === 'unit' && <R n="Unit size" h="What one unit is worth"><span className="row"><b>{s.cur}</b><input className="in" aria-label="Unit size" inputMode="decimal" style={{ width: 96 }} defaultValue={s.unit} onBlur={(e) => { const n = Number(e.target.value); if (n > 0) up({ unit: n }); else e.target.value = String(s.unit); }} /></span></R>}
     <R n="Games on the chart" h="What a player page opens with"><Seg label="Games" v={s.win} on={(win) => up({ win })} o={[[5, '5'], [10, '10'], [15, '15'], [20, '20'], [30, '30']]} /></R>
     <R n="Closing lines on the chart" h="A mark on each bar for the line that night"><Seg label="Closing lines" v={s.closes ? 'on' : 'off'} on={(v) => up({ closes: v === 'on' })} o={[['on', 'Show'], ['off', 'Hide']]} /></R>
+    {inSeason() && <R n="Christmas touch" h="Lights, a hat on the logo and a little snow, until 6 January"><Seg label="Christmas touch" v={s.xmas === false ? 'off' : 'on'} on={(v) => up({ xmas: v === 'on' })} o={[['on', 'On'], ['off', 'Off']]} /></R>}
     <R n="Your data" h={`${bets.get().length} tracked bets, saved to your account. Times use your device's time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`}><span /></R></section></>;
 }
 void num; void boot;

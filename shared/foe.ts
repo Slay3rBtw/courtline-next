@@ -21,6 +21,7 @@ export const FOE: Record<League, Foe[]> = {
     { k: 'tov', n: 'Turnovers forced', s: 'Turnovers', g: 'Team defense', m: ['tov'], tip: 'The last rank forces the most' },
     ...['At the rim', 'Paint, not at the rim', 'Mid-range', 'Left corner 3', 'Right corner 3', 'Above the break 3'].map((n, i): Foe => ({ k: `z${i}`, n, s: n, g: 'Shooting zones', m: i > 2 ? ['pts', 'tpm'] : ['pts'], tip: 'Accuracy allowed from there' })),
     ...([[1, 'Layups'], [0, 'Dunks'], [2, 'Floaters'], [3, 'Hooks'], [4, 'Pull-ups'], [5, 'Step-backs'], [6, 'Fadeaways'], [8, 'Other jump shots']] as [number, string][]).map(([i, n]): Foe => ({ k: `t${i}`, n, s: n, g: 'Shot types', m: ['pts'], tip: 'Accuracy allowed on this kind of shot' })),
+    ...['at the rim', 'in the paint', 'from mid-range', 'to the left corner', 'to the right corner', 'above the break'].map((n, i): Foe => ({ k: `a${i}`, n: `Assists allowed ${n}`, s: `Assists, ${['rim', 'paint', 'mid-range', 'left corner', 'right corner', 'above the break'][i]}`, g: 'Assist zones', m: ['ast'], tip: 'Assists a game on baskets scored from there' })),
   ],
   NFL: [
     { k: 'def', n: 'Yards allowed', s: 'Yards', g: 'Team defense', m: [] },

@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS pg(game TEXT, player TEXT, team TEXT, opp TEXT, home 
 CREATE INDEX IF NOT EXISTS pg_player ON pg(player);
 CREATE TABLE IF NOT EXISTS shots(game TEXT, player TEXT, d TEXT, PRIMARY KEY(game,player)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS shots_player ON shots(player);
+CREATE TABLE IF NOT EXISTS asts(game TEXT, player TEXT, d TEXT, PRIMARY KEY(game,player)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS asts_player ON asts(player);
 CREATE TABLE IF NOT EXISTS lines(game TEXT, player TEXT, market TEXT, book TEXT, line REAL, o INT, u INT, l0 REAL, o0 INT, u0 INT, ts INT, PRIMARY KEY(game,player,market,book)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS lines_player ON lines(player);
 CREATE TABLE IF NOT EXISTS hist(game TEXT, player TEXT, market TEXT, book TEXT, ts INT, line REAL, o INT, u INT, PRIMARY KEY(game,player,market,book,ts)) WITHOUT ROWID;

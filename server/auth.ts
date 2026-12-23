@@ -45,7 +45,7 @@ export function unlock(seen: Seen, kind: Kind, id: string): 'had' | 'new' | null
 
 const OPEN = /^\/(boot|slate|upcoming|foe|home|injuries|status|loading|stream|me|auth)(\/|$)/, TRIM = /^\/(board|trends)\//;
 const VIEW: [RegExp, Kind, (m: RegExpExecArray) => string][] = [
-  [/^\/(?:player|shots|more)\/([^/]+)/, 'player', (m) => m[1]], [/^\/hist\/[^/]+\/([^/]+)\//, 'player', (m) => m[1]],
+  [/^\/(?:player|shots|assists|more)\/([^/]+)/, 'player', (m) => m[1]], [/^\/hist\/[^/]+\/([^/]+)\//, 'player', (m) => m[1]],
   [/^\/team\/([^/]+)\/([^/]+)/, 'team', (m) => `${m[1].toUpperCase()}:${m[2]}`], [/^\/lineups\/([^/]+)/, 'team', (m) => `NBA:${m[1]}`],
   [/^\/(?:game|flow|pairs)\/([^/]+)/, 'game', (m) => m[1]],
 ];

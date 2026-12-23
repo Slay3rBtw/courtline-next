@@ -22,7 +22,7 @@ export function shotType(t: string): number {
 }
 const split = (s: string) => s.split('-').map(Number);
 
-export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { home: number[]; away: number[] }; mismatches: number; team: Record<string, any> } {
+export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; assists: ShotRow[]; q: { home: number[]; away: number[] }; mismatches: number; team: Record<string, any> } {
   const comp = d.header.competitions[0];
   const side: Record<string, { ab: string; home: boolean }> = {};
   const q = { home: [] as number[], away: [] as number[] };
@@ -68,7 +68,7 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
     if (!r) Q.set(id, (r = {}));
     (r[k] ??= new Array(nq).fill(0))[per] += n;
   };
-  const shots = new Map<string, number[][]>(), helped = new Map<string, [number, number]>();
+  const shots = new Map<string, number[][]>(), passes = new Map<string, number[][]>(), helped = new Map<string, [number, number]>();
   for (const p of d.plays ?? []) {
     const per = (p.period?.number ?? 1) - 1;
     const who = (p.participants ?? []).map((x: any) => String(x.athlete.id));
@@ -86,6 +86,8 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
           const list = shots.get(who[0]) ?? [];
           list.push([x, y, made ? 1 : 0, three ? 3 : 2, per + 1, zoneOf(x, y, three), shotType(ty)]);
           shots.set(who[0], list);
+          // The feed names the passer on made baskets only, so this is where the teammate scored, not where the pass came from.
+          if (made && who[1] && /assists\)/.test(p.text ?? '')) (passes.get(who[1]) ?? passes.set(who[1], []).get(who[1])!).push([x, y, three ? 3 : 2, per + 1, shotType(ty), Number(who[0])]);
         }
       }
     } else if (/rebound/i.test(ty) && who[0]) add(who[0], 'reb', per, 1);
@@ -101,6 +103,8 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
       if (arr.reduce((a, b) => a + b, 0) === r.s[k]) out[k] = arr; else mismatches++;
     }
     if ((d.plays ?? []).length) { r.s.q = out; const x = helped.get(id) ?? [0, 0]; r.s.ah2 = x[0]; r.s.ah3 = x[1]; }
+    // Zeros mean "read, none found"; a game without this field has not been read for passers yet.
+    if (shots.size) { r.s.az = new Array(6).fill(0); for (const a of passes.get(id) ?? []) r.s.az[zoneOf(a[0], a[1], a[2] === 3)]++; }
     const sh = shots.get(id);
     if (sh) {
       const z = new Array(12).fill(0), t = new Array(SHOT_TYPES.length * 2).fill(0);
@@ -120,7 +124,7 @@ export function parseSummary(d: any): { rows: PgRow[]; shots: ShotRow[]; q: { ho
     }
     if (side[t.team.id]) team[side[t.team.id].ab] = o;
   }
-  return { rows: [...rows.values()], shots: [...shots].map(([id, dd]) => ({ player: `NBA:${id}`, d: dd })), q, mismatches, team };
+  return { rows: [...rows.values()], shots: [...shots].map(([id, dd]) => ({ player: `NBA:${id}`, d: dd })), assists: [...passes].map(([id, dd]) => ({ player: `NBA:${id}`, d: dd })), q, mismatches, team };
 }
 
 /** Opening and closing game lines from the summary's sportsbook panel. */
