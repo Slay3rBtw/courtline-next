@@ -1,3 +1,4 @@
+import { allow } from './allow.ts';
 import express, { type Request, type Response } from 'express';
 import type { League } from '../shared/markets.ts';
 import * as A from './analytics.ts';
@@ -58,6 +59,7 @@ api.get('/game/:id', send(url, (r) => {
 const firstThree = (l: League) => { const b = A.board(l), seen = new Set<string>(), rows = [...b.rows].filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.gr).sort((x, y) => y.line - x.line).filter((x) => !seen.has(x.g) && seen.add(x.g)).slice(0, 3); return { ...b, rows, players: Object.fromEntries(rows.map((x) => [x.p, b.players[x.p]])), locked: b.rows.length - rows.length }; };
 api.get('/board/:league', send(url, (r) => ((r as any).trim ? firstThree(lg(r)) : A.board(lg(r)))));
 api.get('/player/:id', send(url, (r) => { const v = A.playerView(String(r.params.id)); if (!v) return null; const lv = v.game?.state === 'in' ? live.get(v.game.id)?.rows.find((x) => x.player === r.params.id)?.s ?? null : null; return { ...v, live: lv ? slim(lv) : null }; }));
+api.get('/allow/:league/:team', send(url, (r) => allow(lg(r), String(r.params.team).toUpperCase())));
 api.get('/foe/:league', send(url, (r) => A.foe(lg(r))));
 api.get('/assists/:id/:season', send(url, (r) => A.playerAssists(String(r.params.id), Number(r.params.season))));
 api.get('/shots/:id/:season', send(url, (r) => A.playerShots(String(r.params.id), Number(r.params.season))));

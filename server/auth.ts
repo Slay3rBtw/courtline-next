@@ -43,7 +43,7 @@ export const leftOf = (s: Seen) => ({ player: FREE - s.player.length, team: FREE
 /** Opens one page for a visitor, or says no when the free ones are gone. Coming back to a page never costs a second view. */
 export function unlock(seen: Seen, kind: Kind, id: string): 'had' | 'new' | null { if (seen[kind].includes(id)) return 'had'; if (seen[kind].length >= FREE) return null; seen[kind].push(id); return 'new'; }
 
-const OPEN = /^\/(boot|slate|upcoming|foe|home|injuries|tags|status|loading|stream|me|auth)(\/|$)/, TRIM = /^\/(board|trends)\//;
+const OPEN = /^\/(boot|slate|upcoming|foe|allow|home|injuries|tags|status|loading|stream|me|auth)(\/|$)/, TRIM = /^\/(board|trends)\//;
 const VIEW: [RegExp, Kind, (m: RegExpExecArray) => string][] = [
   [/^\/(?:player|shots|assists|more)\/([^/]+)/, 'player', (m) => m[1]], [/^\/hist\/[^/]+\/([^/]+)\//, 'player', (m) => m[1]],
   [/^\/team\/([^/]+)\/([^/]+)/, 'team', (m) => `${m[1].toUpperCase()}:${m[2]}`], [/^\/lineups\/([^/]+)/, 'team', (m) => `NBA:${m[1]}`],

@@ -5,14 +5,15 @@ import { backText, injTag } from '../../shared/inj.ts';
 import { implied as impliedProb } from '../../shared/odds.ts';
 import { fairOdds, fairOver, nearest, realPrices, type Ladder, type Main } from '../../shared/quote.ts';
 import type { Leg } from '../../shared/grade.ts';
-import { ago, day, field, go, longName, logo, mean, median, num, odds, ord, pct, seasonName, settings, sgn, spct, spread, team, toggleLeg, useApi, useMedia, useQuery, when } from '../lib.ts';
-import { A, Book, Card, Cut, Def, Empty, Face, Fail, Ghost, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Ring, Rk, Seg, Switch, tint, tLink, useReveal } from '../ui.tsx';
+import { ago, day, field, go, longName, logo, mean, median, num, odds, pct, seasonName, settings, sgn, spct, spread, team, toggleLeg, useApi, useMedia, useQuery, when } from '../lib.ts';
+import { A, Book, Card, Cut, Empty, Face, Fail, Ghost, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Ring, Rk, Seg, Switch, tint, tLink, useReveal } from '../ui.tsx';
 import { BarLog, Lines, Radar, Spread, Trend } from '../charts.tsx';
 import { AssistCard, ShotCard, TY, TypeBar } from '../court.tsx';
 import { active, CLEAR, GameFilters, GQ, passes, type Extra, type Q } from '../gamefilters.tsx';
 import { FieldCard } from '../field.tsx';
 import { FaceRow, Hurt, SideList } from './mates.tsx';
 import { propLeg } from './props.tsx';
+import { KeyDefense } from './allow.tsx';
 import { FloorTime, Form, Profile, Snapshot } from './more.tsx';
 
 type Log = any;
@@ -68,6 +69,7 @@ function Research({ id, l, side: rowed }: { id: string; l: League; side: boolean
     {!rowed && <FaceRow l={l} id={id} mk={mk} so={so} />}
     <div className="grid12">
       {tab === '' && <><Hurt d={d} l={l} mk={mk} /><Prices d={d} prop={prop} mk={mk} l={l} P={P} line={line} setLine={setLine} books={books} ladders={ladders} />
+        <KeyDefense key={`${d.opp}${base}`} l={l} opp={d.opp} pos={d.dvp?.pos ?? P.pos} base={base} side={side} home={d.home} />
         <Outcome v={wv} line={line} prop={prop} best={best} fair={fair} so={so} model={prop?.model} d={d} l={l} f={all} mk={mk} base={base} />
         <Matchup d={d} l={l} base={base} gr={gr} side={side} />
         <Form d={d} l={l} mk={mk} line={line} /><Snapshot m={mo.d} l={l} open={() => set({ v: 'profile' })} />
@@ -75,7 +77,7 @@ function Research({ id, l, side: rowed }: { id: string; l: League; side: boolean
       {tab === 'profile' && <Profile m={mo.d} l={l} d={d} />}
       {tab === 'shots' && (l === 'NBA' ? <><ShotCard d={d} id={id} /><AssistCard d={d} id={id} /><ShotTypes d={d} l={l} /></> : <FieldCard d={d} />)}
       {tab === 'floor' && <FloorTime m={mo.d} d={d} />}
-      {tab === 'splits' && <><Splits d={d} l={l} mk={mk} base={base} line={line} so={so} q={q} set={(p: Q) => set({ ...p, v: '' })} /><SimilarCard d={d} l={l} mk={mk} so={so} /><Allows d={d} l={l} base={base} /></>}
+      {tab === 'splits' && <><Splits d={d} l={l} mk={mk} base={base} line={line} so={so} q={q} set={(p: Q) => set({ ...p, v: '' })} /><SimilarCard d={d} l={l} mk={mk} so={so} /><KeyDefense key={`${d.opp}${base}`} l={l} opp={d.opp} pos={d.dvp?.pos ?? P.pos} base={base} side={side} home={d.home} /><Allows d={d} l={l} /></>}
       {tab === 'team' && <><Mates d={d} l={l} mk={mk} line={line} so={so} /><Role d={d} l={l} mk={mk} base={base} cur={cur} /></>}
     </div>
   </div>;
@@ -122,7 +124,7 @@ function facts({ d, l, f, mk, base, line, prop }: any): [number, string][] {
   const v10 = vals(f, l, mk).slice(-10), F: [number, string][] = [], sp = d.season, V = (a: Log[]) => vals(a, l, mk), cur = f.filter((g: Log) => g.sn === sp), add = (x: number, t: string) => F.push([x, t]);
   if (v10.length >= 5) { const h = hit(v10, line); add(h[0] - h[1], `Over ${line} in ${h[0]} of the last ${v10.length}, with a median of ${num(median(v10))}.`); }
   const dv = prop?.d ?? (d.dvp?.season?.[base] ? [d.dvp.season[base].r, d.dvp.season[base].d] : null);
-  if (dv && dv[1] != null && d.opp) add(Math.abs(dv[1]) < 0.02 ? 0 : dv[1], `${team(l, d.opp).nick} give up ${Math.abs(dv[1] * 100).toFixed(0)}% ${dv[1] >= 0 ? 'more' : 'less'} here than ${d.dvp?.pos ?? 'these player'}s normally get (${ord(dv[0])} toughest of ${l === 'NBA' ? 30 : 32}).`);
+  if (dv && dv[1] != null && d.opp) add(Math.abs(dv[1]) < 0.02 ? 0 : dv[1], `${team(l, d.opp).nick} give up ${Math.abs(dv[1] * 100).toFixed(0)}% ${dv[1] >= 0 ? 'more' : 'less'} here than ${d.dvp?.pos ?? 'these player'}s normally get.`);
   const pj = d.projs[mk]; if (pj) { const gap = (pj.mean - line) / Math.max(1, line); add(Math.abs(gap) < 0.03 ? 0 : gap, `Our projection is ${pj.mean}${pj.min ? ` in ${pj.min} minutes` : ''}. Closing lines have been the more accurate of the two.`); }
   if (l === 'NBA' && cur.length >= 8) { const m5 = mean(cur.slice(-5).map((g: Log) => g.s.min))!, ms = mean(cur.map((g: Log) => g.s.min))!; if (Math.abs(m5 - ms) >= 2) add(m5 - ms, `Playing ${num(m5)} minutes over the last five, against ${num(ms)} for the season.`); }
   if (l === 'NFL' && cur.length >= 5 && cur.at(-1)?.s.snapPct != null) { const m3 = mean(cur.slice(-3).map((g: Log) => g.s.snapPct ?? 0))!, ms = mean(cur.map((g: Log) => g.s.snapPct ?? 0))!; if (Math.abs(m3 - ms) >= 6) add(m3 - ms, `On the field for ${num(m3)}% of snaps in the last three, against ${num(ms)}% for the season.`); }
@@ -167,11 +169,10 @@ function Role({ d, l, mk, base, cur }: any) {
     <div style={{ display: 'grid', gridTemplateColumns: Q.some((x) => x != null) ? '1fr 1fr 1fr' : '1fr 1fr', borderBottom: '1px solid var(--ln2)' }}>{T.map(([n, v, fm]) => <div key={n} style={{ padding: '9px 4px 6px 14px', borderRight: '1px solid var(--ln2)', minWidth: 0 }}><span className="xs mut">{n}, last {v.length}</span><Trend v={v} fmt={fm} /></div>)}{Q.some((x) => x != null) && <div style={{ padding: '9px 14px 6px' }}><span className="xs mut">{marketName(l, base)} by quarter</span><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 5, height: 54, alignItems: 'end' }}>{Q.map((x, i) => <div key={i} className="c" style={{ fontSize: 10.5 }}><b>{num(x)}</b><div style={{ height: Math.max(2, ((x ?? 0) / top) * 20), background: 'var(--ac)', borderRadius: 3 }} /><span className="dim">Q{i + 1}</span></div>)}</div></div>}</div>
     <div className="tw"><table className="tight"><thead><tr><th>{d.player.team}</th>{K.map((k) => <th key={k[0]}>{k[1]}</th>)}</tr></thead><tbody>{d.usage.slice(0, 8).map((u: any) => <tr key={u.id} className="h" style={u.id === d.player.id ? { background: 'var(--sf3)' } : undefined}><td><A to={pLink(u.id, mk)} className={u.id === d.player.id ? 'b' : ''}>{u.name}</A> <Inj i={u.inj} /></td>{K.map((k) => <td key={k[0]} className={u.id === d.player.id ? 'b' : 'mut'}>{num(u.v[k[0]])}</td>)}</tr>)}</tbody></table></div></Card>;
 }
-function Allows({ d, l, base }: any) {
+function Allows({ d, l }: any) {
   if (!d.opp) return null;
-  const o = team(l, d.opp), n = l === 'NBA' ? 30 : 32, dv = d.dvp, row = d.oppTeam, K = l === 'NBA' ? ['drtg', 'pace', 'oefg', 'otpp', 'otpm', 'opaint', 'oreba', 'oast', 'otov', 'ofta'] : ['opp', 'oypg', 'oepa', 'opass', 'orush', 'oypc', 'sacks', 'tk'];
-  return <><Card t={`What ${o.nick} allow to ${dv?.pos ?? 'this position'}s`} w="w6 fillh" className="noflip" r={<span className="xs dim">rank 1 is toughest</span>}>{dv ? <div className="tw"><table className="tight"><thead><tr><th>Stat</th><th>Per game</th><th title="Against what those same players normally do">Vs normal</th><th>Season rank</th><th>Last {l === 'NBA' ? 10 : 4}</th></tr></thead><tbody>{Object.entries<any>(dv.season).map(([k, c]) => <tr key={k} style={k === base ? { background: 'var(--sf3)' } : undefined}><td className={k === base ? 'b' : ''}>{marketName(l, k)}</td><td>{num(c.v)}</td><td className={c.d > 0 ? 'good' : 'bad'}>{spct(c.d, 0)}</td><td><Def d={[c.r, c.d]} l={l} /></td><td><Def d={dv.last?.[k] ? [dv.last[k].r, dv.last[k].d] : null} l={l} /></td></tr>)}</tbody></table></div> : <Empty t="Not enough data for this position" />}</Card>
-    <Card t={`${o.nick} defense overall`} w="w6 fillh" r={<span className="xs dim">rank 1 is best</span>}>{row && <div style={{ columns: 2, columnGap: 0, padding: '4px 0' }}>{K.map((k) => { const c = d.cols.find((x: any) => x.k === k); return c ? <div key={k} className="row sp" style={{ padding: '6px 14px', breakInside: 'avoid', gap: 6 }}><span className="mut el sm">{longName(c)}</span><span className="row" style={{ gap: 7 }}><b>{num(row.v[k], c.d ?? 1)}</b><Rk n={row.rank[k]} of={n} /></span></div> : null; })}</div>}</Card></>;
+  const o = team(l, d.opp), n = l === 'NBA' ? 30 : 32, row = d.oppTeam, K = l === 'NBA' ? ['drtg', 'pace', 'oefg', 'otpp', 'otpm', 'opaint', 'oreba', 'oast', 'otov', 'ofta'] : ['opp', 'oypg', 'oepa', 'opass', 'orush', 'oypc', 'sacks', 'tk'];
+  return <Card t={`${o.nick} defense overall`} w="w12" r={<span className="xs dim">rank 1 is best</span>}>{row && <div style={{ columns: 2, columnGap: 0, padding: '4px 0' }}>{K.map((k) => { const c = d.cols.find((x: any) => x.k === k); return c ? <div key={k} className="row sp" style={{ padding: '6px 14px', breakInside: 'avoid', gap: 6 }}><span className="mut el sm">{longName(c)}</span><span className="row" style={{ gap: 7 }}><b>{num(row.v[k], c.d ?? 1)}</b><Rk n={row.rank[k]} of={n} /></span></div> : null; })}</div>}</Card>;
 }
 function LogCard({ a, l, mk, line, so }: any) {
   const [n, setN] = useState(15); useEffect(() => setN(15), [mk]); const b = a.slice(0, n), K = NUMC(l).filter(([k]) => l === 'NBA' || a.some((g: Log) => g.s[k])), cl = a.some((g: Log) => g.c[mk]);

@@ -227,3 +227,13 @@ input[type=range]{accent-color:var(--ac);width:100%;margin:0;height:18px}
 
 /* games menu */
 .pn .dayop{margin-top:4px;border-top:1px solid var(--ln);border-radius:0;padding-top:10px;gap:9px}.pn .dayop .sm{margin-left:22px}.pn .sub1{padding-left:26px}.pn .op[aria-checked=mixed] .ck{border-color:var(--ac);background:linear-gradient(var(--ac),var(--ac)) center/7px 2px no-repeat}.pn .op[aria-checked=mixed] .ck svg{visibility:hidden}
+
+/* key defense */
+.kdt{padding:0 10px;border-bottom:1px solid var(--ln2)}.kdg{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.kdg>aside{border-left:1px solid var(--ln2);padding:14px 18px 16px;min-width:0}.kdg>aside h3{margin:0 0 8px;font-size:14px}.kdh{padding:12px 18px 8px;gap:8px 14px;min-height:54px}
+.kdn{width:100%}.kdn td,.kdn thead th{padding-top:8px;padding-bottom:8px}.kdn td:first-child,.kdn th:first-child{padding-left:18px}.kdn td:last-child,.kdn th:last-child{padding-right:18px}.kdn .gh th{text-align:left;font-size:12px;font-weight:650;color:var(--ink3);padding:14px 18px 5px;background:none}.kdn .me td{background:var(--sf2)}.rkm{display:inline-flex;align-items:center;gap:7px;justify-content:flex-end;font-weight:650;min-width:46px}
+.mk3.fav{color:var(--over)}.mk3.neu{color:#e8b83c}.mk3.unf{color:var(--under)}:root[data-theme=light] .mk3.neu{color:#a87400}
+.kdo{display:grid;gap:7px;margin-bottom:18px}.bar2{display:flex;gap:3px;height:8px}.bar2 i,.bar2 u{border-radius:4px;background:var(--over)}.bar2 u{background:var(--under)}
+.kdl{display:grid}.kdl>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--ln2)}.kdl>div:first-child{border-top:0}.kdl .el{display:grid;line-height:1.35}.kdl .el a{overflow:hidden;text-overflow:ellipsis}.kdl .v{font-size:16px}.kdl .ln3{min-width:66px;text-align:right}
+.kdf{justify-content:space-between;border-top:1px solid var(--ln2);padding:11px 18px}
+@media (max-width:820px){.kdg{grid-template-columns:minmax(0,1fr)}.kdg>aside{border-left:0;border-top:1px solid var(--ln2)}.kdf{justify-content:flex-start;text-align:left}}
+@media (max-width:480px){.kd>.t{flex-wrap:wrap;gap:8px}.kdt button{padding-left:9px;padding-right:9px}.kdn td:first-child,.kdn th:first-child{padding-left:14px}.kdn td:last-child,.kdn th:last-child{padding-right:12px}}
