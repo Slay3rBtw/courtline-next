@@ -5,7 +5,7 @@ import type { Bet, Leg } from '../shared/grade.ts';
 
 /* ---------- preview build ---------- */
 /** `npm run build:preview` makes a self-contained copy that reads a snapshot instead of the server. */
-export const PREVIEW = import.meta.env.MODE === 'preview';
+export const PREVIEW = import.meta.env?.MODE === 'preview';
 export let taken = 0; const snap = new Map<string, unknown>(), pics = new Map<string, string>(), packs = new Map<string, Promise<void>>();
 const pack = (f: string) => { let p = packs.get(f); if (!p) { p = fetch(f).then((r) => r.json()).then((d) => { for (const [k, v] of Object.entries(d)) snap.set(k, v); }); packs.set(f, p); } return p; };
 export async function loadPreview() { await Promise.all([pack('core.json'), fetch('pictures.json').then((r) => r.json()).then((d) => { for (const [k, v] of Object.entries<string>(d)) pics.set(k, URL.createObjectURL(new Blob([Uint8Array.from(atob(v), (c) => c.charCodeAt(0))], { type: 'image/webp' }))); })]); taken = snap.get('taken') as number; }
@@ -47,7 +47,7 @@ function store<T>(key: string, init: T) {
   addEventListener('storage', (e) => { if (e.key === key && e.newValue) { v = JSON.parse(e.newValue); f.forEach((x) => x()); } });
   return { get: () => v, set, on: (c: () => void) => { f.add(c); }, use: () => useSyncExternalStore((c) => { f.add(c); return () => f.delete(c); }, () => v) };
 }
-export interface Settings { theme: 'auto' | 'light' | 'dark' | 'black'; odds: 'us' | 'dec'; /** Bet by plain amount or by units. */ wager: 'money' | 'unit'; /** The last plain amount used. */ amt: number; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; view: 'table' | 'cards'; v: number }
+export interface Settings { theme: 'auto' | 'light' | 'dark' | 'black'; odds: 'us' | 'dec'; /** Bet by plain amount or by units. */ wager: 'money' | 'unit'; /** The last plain amount used. */ amt: number; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; view: 'table' | 'cards'; /** Games strip stays put. */ still?: boolean; v: number }
 const INR = /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone);
 export const settings = store<Settings>('cl.settings2', { theme: 'dark', odds: 'us', wager: 'money', amt: INR ? 500 : 20, unit: INR ? 500 : 10, cur: INR ? '₹' : '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', view: 'table', v: 3 });
 // The first version always started in dollars. Move people in India who never changed that to rupees.

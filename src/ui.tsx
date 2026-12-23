@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { League } from '../shared/markets.ts';
 import type { Leg } from '../shared/grade.ts';
 import { Wall } from './account.tsx';
@@ -34,6 +34,8 @@ export function Seg<T extends string | number>({ v, on, o, label, full }: { v: T
 }
 export function Pop({ label, children, on, right, icon }: { label: ReactNode; children: ReactNode; on?: boolean; right?: boolean; icon?: ReactNode }) {
   const [open, set] = useState(false), r = useRef<HTMLDivElement>(null);
+  /* Nudge the panel back when it would run off either side of the screen. */
+  useLayoutEffect(() => { const e = open && r.current?.querySelector<HTMLElement>('.pn'); if (!e) return; const b = e.getBoundingClientRect(), w = document.documentElement.clientWidth - 10, dx = b.right > w ? w - b.right : b.left < 10 ? 10 - b.left : 0; if (dx) e.style.translate = `${dx}px 0`; }, [open]);
   useEffect(() => { if (!open) return; const f = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !r.current?.contains(e.target as Node)) set(false); }; addEventListener('pointerdown', f); addEventListener('keydown', f); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); }; }, [open]);
   return <div className="pop" ref={r}><button className={`btn${on ? ' on' : ''}`} aria-expanded={open} onClick={() => set(!open)}>{icon}{label}<ChevronDown size={14} className="dim" /></button>{open && <div className={`pn${right ? ' rt' : ''}`}>{children}</div>}</div>;
 }

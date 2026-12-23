@@ -49,9 +49,9 @@ These are public feeds without a contract. If one changes or blocks requests, th
 
 ## What is in it
 
-- **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. About 40 filters with sliders. They live in the address bar and can be saved.
-- **Player research**: chart against the real closing lines, "games like the next one" filters, teammates in or out, prices and alternate lines, matchup radar, shot zones, splits, similar players and roles. Use the left and right arrow keys to change player, Shift with up and down to change stat.
-- **Player profile**: percentiles against regulars at the same position, scoring make-up, shot chart (hot spots, volume, every shot, zones, against the opponent) or NFL field maps, minutes and score with the player on the floor, first baskets.
+- **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. 86 NBA and 74 NFL filters in one row of menus: hit rates over seven windows, price, averages, role, matchup, the opponent's rank in every defensive stat, shot zone and shot type (season or recent games), shot profile, game and injuries. They live in the address bar and can be saved.
+- **Player research**: chart against the real closing lines, a filter panel (suggested, opponent ranks, splits, stats) with search, sliders and any number of games, up to 14 teammates in or out, prices and alternate lines, matchup radar, shot zones, splits, similar players and roles. Use the left and right arrow keys to change player, Shift with up and down to change stat.
+- **Player profile**: percentiles against regulars at the same position, scoring make-up, shooting zones (the player, the opponent's defense, both together, or every shot) or NFL field maps, minutes and score with the player on the floor, first baskets.
 - **Cheat sheet**: every team coming up with expected points, rest and the defense they face, plus soft and tough spots by position.
 - **Combos**: how often two teammates' props landed in the same game. The slip shows the same history for everything on it.
 - **First to score**: who scores first, tips, and first touchdowns.

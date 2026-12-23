@@ -6,9 +6,8 @@ import { gradeBet, gradeLeg } from '../../shared/grade.ts';
 import { noVig, toDecimal } from '../../shared/odds.ts';
 import { amtOf, bets, boot, cash, field, num, odds, pct, pins, PREVIEW, settings, team, useApi, useMe, when } from '../lib.ts';
 import { A, Book, Cut, Face, Ghost, gLink, Grade, HitTd, Load, Logo, pLink, Seg } from '../ui.tsx';
-import { Floor2, HexLayer } from '../court.tsx';
+import { toZones, ZoneCourt } from '../court.tsx';
 import { count } from '../filters.tsx';
-import { vis } from '../viz.tsx';
 import { useTrack } from './bets.tsx';
 import { GameCard, Poster, RunRail, starsOf } from './games.tsx';
 
@@ -36,7 +35,7 @@ function Landing({ l }: { l: League }) {
     {d && <section className="stat5">{([[d.n.props, 'props priced right now'], [d.n.games, 'finished games on file'], [d.n.lines, 'player box scores'], [d.n.shots ?? 0, 'shots charted'], [d.n.books, 'sportsbooks compared']] as [number, string][]).map(([n, t]) => <div key={t}><b>{big(n)}</b><span>{t}</span></div>)}</section>}
     {sl.d?.games.length > 0 && <><div className="sec"><h2>Next up in the {l}</h2><A to={lk} className="u sm mut">All games</A></div><div className="games">{sl.d.games.filter((g: any) => g.state !== 'post').slice(0, 3).map((g: any) => <GameCard key={g.id} g={g} />)}</div></>}
     <div className="sec" style={{ marginTop: 54 }}><h2 className="xlh">What is inside</h2></div><section className="bento">
-      <Tile w="tall" t="Shot charts that explain the line" p="Hot spots, volume and zones, set against how the next opponent defends each one." to={d?.shots ? `${pLink(d.shots.player.id)}?v=shots` : `${lk}/props`}>{d?.shots && <><Floor2 tc={vis(team('NBA', d.shots.player.team))} label={`${d.shots.player.name}'s shots this season`}><HexLayer d={d.shots.list} lg={d.shots.lg} /></Floor2><span className="sm mut" style={{ marginTop: 8, display: 'block' }}>{d.shots.player.name}, every shot this season</span></>}</Tile>
+      <Tile w="tall" t="Shot charts that explain the line" p="Accuracy and shot share in each zone, set against how the next opponent defends it." to={d?.shots ? `${pLink(d.shots.player.id)}?v=shots` : `${lk}/props`}>{d?.shots && <><ZoneCourt z={toZones(d.shots.list)} lg={d.shots.lg} label={`${d.shots.player.name}'s shooting zones this season`} /><span className="sm mut" style={{ marginTop: 8, display: 'block' }}>{d.shots.player.name} this season: accuracy, then share of shots</span></>}</Tile>
       <Tile t={`${count} filters`} p="Narrow a thousand props to a handful." to={`${lk}/props`}><div className="pills" style={{ margin: 0 }}>{['Last 10 games 80% or more', 'Defense against this position 25th or more', 'Regular teammates out: 1 or more', 'Venue: Home', 'Opponent rest: Back-to-back', 'Line movement: Your way', 'Usage 28% or more'].map((x) => <button key={x} tabIndex={-1}>{x}</button>)}</div></Tile>
       <Tile t="Prices side by side" p="The same prop at every book, so you take the best one." to={`${lk}/odds`}>{multi && <div className="bks"><b>{multi.p.name}, {marketName(multi.p.id.slice(0, 3), multi.r.m).toLowerCase()}</b>{multi.r.books.map((b: any) => <span key={b.b}><Book b={b.b} /><i>{b.l}</i><i>{odds(b.o)}</i><i>{odds(b.u)}</i></span>)}</div>}</Tile>
       <Tile t="Bets graded for you" p="Type a plain amount or use units. Results come from the box score." to="/bets"><div className="exb"><span className="sm dim">Example</span><div className="sum">{([['Wager', cash(wins)], ['Pays out', cash(wins * price)], ['Profit', cash(wins * price - wins)]] as const).map(([n, v]) => <div key={n}><span>{n}</span><b className={n === 'Profit' ? 'good' : ''}>{v}</b></div>)}</div><span className="sm mut">At {odds(-110)}</span></div></Tile>

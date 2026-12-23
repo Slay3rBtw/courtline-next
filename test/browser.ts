@@ -1,0 +1,2 @@
+/** The few browser globals the interface modules touch while loading, so their logic can be tested in Node. */
+Object.assign(globalThis, { history: { state: null, replaceState: () => {}, pushState: () => {} }, addEventListener: () => {}, removeEventListener: () => {}, localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, location: { pathname: '/', search: '', href: 'http://localhost/' }, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) });
