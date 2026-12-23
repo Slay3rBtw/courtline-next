@@ -12,3 +12,14 @@ export function stripGames<T extends StripGame>(all: T[], now = Date.now()): T[]
   if (!live.length && !out.length && soon.length) { end = midnight(soon[0].start, 1); out = soon.filter((g) => g.start < end); }
   return [...live, ...out];
 }
+/** Live games and all of today's and the next seven days', one group for each day on the reader's own clock. The server sends eight times 24 hours, so an eighth day could be cut short and is left out. */
+export function byDay<T extends StripGame>(all: T[], now = Date.now()): { t: number; games: T[] }[] {
+  const out = new Map<number, T[]>();
+  for (const g of all.filter((x) => x.state === 'in' || (x.state === 'pre' && x.start > now - HOUR && x.start < midnight(now, 8))).sort((a, b) => a.start - b.start)) { const t = midnight(g.start, 0); (out.get(t) ?? out.set(t, []).get(t)!).push(g); }
+  return [...out].map(([t, games]) => ({ t, games }));
+}
+/** How many cards to put in a row, from the widths allowed, so that the last row is as full as it can be. */
+export function perRow(n: number, allowed: number[]): number {
+  const room = Math.max(...allowed); if (n <= room) return n;
+  return [...allowed].sort((a, b) => (n % b || b) / b - (n % a || a) / a || b - a)[0];
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { backText, injTag } from '../shared/inj.ts';
 import { fairOver, nearest, realPrices, sane } from '../shared/quote.ts';
-import { stripGames } from '../shared/strip.ts';
+import { byDay, perRow, stripGames } from '../shared/strip.ts';
 const { assemble, kambiMarket } = await import('../server/props.ts');
 
 const books = [{ b: 'DraftKings', l: 24.5, o: -110, u: -110 }, { b: 'Bovada', l: 24.5, o: -105, u: -125 }], ladders = [{ b: 'DraftKings', r: [[24.5, -115, null], [29.5, 220, null]] as [number, number, null][] }, { b: 'Bovada', r: [[25.5, 110, -140], [26.5, 130, -170]] as [number, number, number][] }];
@@ -47,4 +47,13 @@ test('the sliding row shows live games and the next days only', () => {
   assert.deepEqual(ids([g('old', 23, 13), g('done', 23, 10, 'post'), g('live', 23, 15, 'in'), g('a', 24, 5), g('b', 24, 6), g('c', 24, 8), g('later', 25, 22)]), ['live', 'a', 'b', 'c']);
   assert.deepEqual(ids([g('a', 25, 6), g('b', 25, 23), g('c', 26, 3), g('d', 26, 6), g('e', 27, 3)]), ['a', 'b', 'c', 'd'], 'a quiet week reaches a little further');
   assert.deepEqual(ids([g('a', 31, 5), g('b', 31, 6), g('c', 32, 5)]), ['a', 'b'], 'a long break shows the next game day');
+});
+
+test('next games keeps every game of a day together, on the reader\'s clock', () => {
+  const at = (d: number, h: number) => new Date(2026, 11, d, h).getTime(), now = at(23, 18), g = (id: string, start: number, state = 'pre') => ({ id, start, state });
+  const all = [...Array.from({ length: 15 }, (_, i) => g(`a${i}`, at(24, 5) + i * 6e5)), g('late', at(24, 23)), g('next', at(25, 1)), g('live', at(23, 17), 'in'), g('done', at(23, 10), 'post')];
+  assert.deepEqual(byDay(all, now).map((x) => x.games.length), [1, 16, 1]);
+});
+test('rows of game cards end as full as they can', () => {
+  assert.equal(perRow(15, [5, 4, 3]), 5); assert.equal(perRow(12, [5, 4, 3]), 4); assert.equal(perRow(9, [5, 4, 3]), 3); assert.equal(perRow(4, [5, 4, 3]), 4); assert.equal(perRow(1, [5, 4, 3]), 1);
 });
