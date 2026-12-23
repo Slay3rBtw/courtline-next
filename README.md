@@ -12,6 +12,8 @@ npm run build
 npm start
 ```
 
+On a Mac you can double-click `Start CourtLine.command` instead. It does the same and opens the page.
+
 Open http://localhost:3000. The first start downloads three seasons of games. That takes about two minutes, and pages fill in as it goes. After that it starts in seconds and keeps itself up to date. No API keys are needed.
 
 ## Put it online
