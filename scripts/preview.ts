@@ -1,0 +1,25 @@
+/** Copies a running site into dist-preview/ as plain files, for sharing a frozen look without a server. */
+import { writeFileSync } from 'node:fs';
+import { pool } from '../server/http.ts';
+const base = process.argv[2] ?? 'http://localhost:3000', out = 'dist-preview/', core: Record<string, unknown> = { taken: Date.now() }, img = new Set<string>();
+const get = async (u: string) => { const r = await fetch(`${base}/api/${u}`); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json() as Promise<any>; };
+const add = async (to: Record<string, unknown>, u: string) => (to[u] = await get(u)) as any;
+const boot = await add(core, 'boot');
+for (const l of ['NBA', 'NFL'] as const) {
+  const s = boot.season[l], now = await add(core, `slate/${l}?d=`), i = now.days.findIndex((d: any) => d.k === now.day), days = now.days.slice(Math.max(0, i - 2), i + 3);
+  now.days = days; core[`slate/${l}?d=${now.day}`] = now;
+  const games = now.games.map((g: any) => g.id);
+  for (const d of days) if (d.k !== now.day) { const x = await add(core, `slate/${l}?d=${d.k}`); x.days = days; games.push(...x.games.map((g: any) => g.id)); }
+  const board = await add(core, `board/${l}`), people: Record<string, unknown> = {}, ids = new Set<string>(Object.keys(board.players));
+  for (const u of [`movers/${l}`, `injuries/${l}`, `lab/${l}`, `teams/${l}/${s}`, `leaders/${l}/${s}`, ...(l === 'NBA' ? [0, 5, 10, 15] : [0, 4, 6]).map((n) => `dvp/${l}/${s}/${n}`)]) await add(core, u);
+  for (const x of (core[`leaders/${l}/${s}`] as any[]).sort((a, b) => (b.v.pts ?? b.v.fpts ?? b.v.recYds ?? 0) - (a.v.pts ?? a.v.fpts ?? a.v.recYds ?? 0)).slice(0, 60)) ids.add(x.id);
+  await pool(games, 6, (g: string) => add(core, `game/${g}`)); await pool(boot.teams.filter((t: any) => t.league === l), 6, (t: any) => add(core, `team/${l}/${t.abbr}`));
+  await pool([...ids], 6, async (p) => { await add(people, `player/${p}`); if (l === 'NBA') await add(people, `shots/${p}/${s}`); });
+  for (const row of board.rows) if (row.books.length > 1) core[`hist/${row.g}/${row.p}/${row.m}`] = await get(`hist/${row.g}/${row.p}/${row.m}`);
+  ids.forEach((x) => img.add(x)); for (let k = 0; k < 10; k++) writeFileSync(`${out}players-${l.toLowerCase()}-${k}.json`, JSON.stringify(Object.fromEntries(Object.entries(people).filter(([u]) => u.split('/')[1].endsWith(String(k)))))); console.log(l, ids.size, 'players', games.length, 'games');
+}
+core.status = await get('status');
+const pics: Record<string, string> = {}, load = async (k: string, u: string) => { const r = await fetch(u); if (r.ok) pics[k] = Buffer.from(await r.arrayBuffer()).toString('base64'); };
+await pool([...img], 10, (id) => load(id, `https://a.espncdn.com/combiner/i?img=/i/headshots/${id.slice(0, 3).toLowerCase()}/players/full/${id.slice(4)}.png&w=350&h=254`));
+await pool(boot.teams, 10, (t: any) => load(`${t.league}:${t.abbr}`, `https://a.espncdn.com/combiner/i?img=${new URL(t.logo).pathname}&w=300&h=300`));
+writeFileSync(`${out}core.json`, JSON.stringify(core)); writeFileSync(`${out}pictures.json`, JSON.stringify(pics));

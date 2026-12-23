@@ -1,0 +1,52 @@
+# CourtLine
+
+NBA and NFL player props with real lines, real results, and a source for every number.
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 22.13 or newer.
+
+```bash
+npm install
+npm run build
+npm start
+```
+
+Open http://localhost:3000. The first start downloads three seasons of games. That takes about two minutes, and pages fill in as it goes. After that it starts in seconds and keeps itself up to date. No API keys are needed.
+
+## Put it online
+
+Use any host that runs a Docker container with a **persistent disk**, such as Render, Railway or Fly.io. Mount the disk at `/data`. Give it 1 GB of memory. On a host without a disk (plain Cloud Run, for example) it still works, but it downloads everything again after each restart.
+
+Run one copy only. The data lives in one SQLite file, and one process keeps it fresh.
+
+## The one rule
+
+A missing number shows as a dash. Nothing is estimated to fill a gap, and projections are always labelled.
+
+| Data | Source | Refreshed |
+| --- | --- | --- |
+| Schedules, live scores, NBA box scores and play-by-play | ESPN | 45 seconds during games, 5 minutes otherwise |
+| Injuries | ESPN | 10 minutes |
+| Player prop lines: DraftKings opening, current and closing | ESPN odds feed | 8 minutes |
+| Player prop lines with alternates | Unibet (Kambi), Bovada | 8 minutes |
+| NFL weekly stats, play-by-play, snap counts | nflverse (official data) | 4 hours |
+| Kickoff weather | Open-Meteo | 2 hours |
+
+These are public feeds without a contract. If one changes or blocks requests, that part goes blank and `/status` says so.
+
+## How it is laid out
+
+- `shared/` market definitions, odds maths and bet grading, used by server and browser
+- `server/` collection (`nba`, `nfl`, `props`, `ingest`, `live`), storage (`db`, `store`), numbers (`analytics`, `model`, `ratings`), schedule (`jobs`) and API (`api`)
+- `src/` the site
+- `test/` run with `npm test`
+
+`npm run dev` starts it with live reload. `npm run check` checks types.
+
+## Known limits
+
+- NFL props from DraftKings come without prices in this feed, so past NFL bets show win rates and no returns.
+- DraftKings closing lines go back to the start of the 2026-27 season, plus 103 NBA games from 2025-26.
+- NBA play types (isolation, pick and roll) need NBA.com data, which blocks cloud servers. Shot types from play-by-play are used in their place.
+- Tracked bets live in the browser. Use Back up and Restore to move them.
