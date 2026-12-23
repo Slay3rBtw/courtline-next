@@ -4,7 +4,7 @@ import { market, marketName, marketsFor, splitKey, type League } from '../../sha
 import { implied } from '../../shared/odds.ts';
 import type { Leg } from '../../shared/grade.ts';
 import { ago, field, go, num, pct, settings, sgn, spct, team, time, useApi, useMedia, useQuery, views, when } from '../lib.ts';
-import { A, Chip, Cut, Empty, Fail, Ghost, Grade, HitTd, Inj, KV, Load, Logo, Multi, pLink, Pop, Price, RankTd, Seg, TeamFace, Th, tint, tip } from '../ui.tsx';
+import { A, Chip, Cut, Empty, Fail, GamePick, Ghost, Grade, HitTd, Inj, KV, Load, Logo, Multi, pLink, Pop, Price, RankTd, Seg, TeamFace, Th, tint, tip } from '../ui.tsx';
 import { Mini } from '../charts.tsx';
 import { ZN } from '../court.tsx';
 import { More } from '../account.tsx';
@@ -48,7 +48,7 @@ export function Props({ l }: { l: League }) {
       <Seg label="Side" v={side} on={(v) => set({ side: v })} o={[['over', 'Overs'], ['under', 'Unders']]} />
       <label className="row in" style={{ flex: '1 1 150px', maxWidth: 230 }}><Search size={15} className="dim" /><input value={q.q} onChange={(e) => set({ q: e.target.value })} placeholder="Player or team" aria-label="Filter by player or team" style={{ border: 0, background: 'none', outline: 0, width: '100%' }} /></label>
       <Multi all="All markets" v={q.m} on={(m) => set({ m })} o={mks} />
-      <Multi all="All games" v={q.g} on={(g) => set({ g })} o={d.games.map((g: any) => ({ k: g.id, s: `${g.away} @ ${g.home}`, n: <span className="row"><Logo l={l} t={g.away} s={18} />{g.away} at <Logo l={l} t={g.home} s={18} />{g.home}</span>, c: time(g.start) }))} />
+      <GamePick l={l} v={q.g} on={(g) => set({ g })} games={d.games} />
       <Multi all="All positions" v={q.pos} on={(pos) => set({ pos })} o={(l === 'NBA' ? ['PG', 'SG', 'SF', 'PF', 'C'] : ['QB', 'RB', 'WR', 'TE', 'K']).map((k) => ({ k, n: k }))} />
       <button className={`btn${active ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={14} />All filters{active ? ` · ${active}` : ''}</button>
       <Pop label={`Saved${V.length ? ` · ${V.length}` : ''}`} icon={<Bookmark size={14} />} right>{V.map((v) => <div key={v.n} className="row"><button className="op gr" onClick={() => { const u = new URLSearchParams(v.q).toString(); go(`/${l.toLowerCase()}/props${u ? `?${u}` : ''}`, true); }}>{v.n}</button><button className="ic" aria-label={`Delete ${v.n}`} onClick={() => views.set((a) => a.filter((x) => !(x.l === l && x.n === v.n)))}><X size={14} /></button></div>)}<form className="row" style={{ padding: 6 }} onSubmit={(e) => { e.preventDefault(); const n = nm.trim(); if (!n) return; views.set((a) => [...a.filter((x) => !(x.l === l && x.n === n)), { l, n, q: now }]); setNm(''); }}><input className="in gr" placeholder="Name these filters" aria-label="Name for this view" value={nm} onChange={(e) => setNm(e.target.value)} /><button className="btn p" disabled={!nm.trim()}>Save</button></form></Pop>

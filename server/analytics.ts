@@ -94,8 +94,8 @@ export const zoneTable = (l: League, s: number) => cached(`zt:${l}:${s}`, () => 
     for (let i = 0; i < n; i++) [...m.values()].sort((a, b) => (asc ? 1 : -1) * (val(a[key], i) - val(b[key], i))).forEach((o, k) => (o.rk[key][i] = k + 1));
   };
   for (const [m, asc] of [[def, true], [off, false]] as const) {
-    // Assists are ranked by how many a game, and only once every team has some games read.
-    if (l === 'NBA' && lg.az && [...m.values()].every((o) => o.an)) for (let i = 0; i < 6; i++) [...m.values()].sort((a, b) => (asc ? 1 : -1) * (a.az[i] / a.an - b.az[i] / b.an)).forEach((o, k) => (((o.rk ??= {}).az ??= new Array(6).fill(0))[i] = k + 1));
+    // Assists are ranked by how many a game, and only once every team has some games read. The seventh rank is everything inside the arc but the rim.
+    if (l === 'NBA' && lg.az && [...m.values()].every((o) => o.an)) { const v = (o: any, i: number) => (i === 6 ? o.az[1] + o.az[2] : o.az[i]) / o.an; for (let i = 0; i < 7; i++) [...m.values()].sort((a, b) => (asc ? 1 : -1) * (v(a, i) - v(b, i))).forEach((o, k) => (((o.rk ??= {}).az ??= new Array(7).fill(0))[i] = k + 1)); }
     if (l === 'NBA') for (const k of ['z', 't']) rank(m, k, 2, (a, i) => a[i * 2] / Math.max(1, a[i * 2 + 1]), asc);
     else { rank(m, 'pz', 3, (a, i) => a[i * 3 + 2] / Math.max(1, a[i * 3]), asc); rank(m, 'rg', 2, (a, i) => a[i * 2 + 1] / Math.max(1, a[i * 2]), asc); }
   }

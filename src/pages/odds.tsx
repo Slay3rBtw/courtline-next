@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { market, marketName, marketsFor, splitKey, type League } from '../../shared/markets.ts';
 import { implied, toDecimal } from '../../shared/odds.ts';
 import { pct, spct, spread, time, team, when, odds as fmt, useApi, useQuery } from '../lib.ts';
-import { A, Book, Empty, Fail, gLink, Inj, Load, Logo, Multi, pLink, Price, Seg, TeamFace } from '../ui.tsx';
+import { A, Book, Empty, Fail, GamePick, gLink, Inj, Load, Logo, Multi, pLink, Price, Seg, TeamFace } from '../ui.tsx';
 import { propLeg } from './props.tsx';
 
 type B = { b: string; l: number; o: number | null; u: number | null; l0: number | null; ts: number };
@@ -17,7 +17,7 @@ export function Odds({ l }: { l: League }) {
   const books = ['DraftKings', 'Unibet', 'Bovada'].filter((b) => (d.rows as any[]).some((r) => r.books.some((x: B) => x.b === b))), mids = pairs.filter((p) => p.gap > 0).sort((a, b) => a.cost - b.cost), arbs = pairs.filter((p) => p.cost < 0).sort((a, b) => a.cost - b.cost), have = new Set((d.rows as any[]).map((r) => r.m)), near = pairs.filter((p) => p.gap === 0 && p.cost >= 0).sort((a, b) => a.cost - b.cost).slice(0, 25);
   return <>
     <div className="row wrap" style={{ marginBottom: 10, gap: 8 }}><h1 style={{ marginRight: 8 }}>{l} odds</h1><Seg label="View" v={q.t} on={(t) => { set({ t }); setN(60); }} o={[['shop', 'Compare books'], ['mid', `Middles ${mids.length}`], ['arb', `Arbitrage ${arbs.length}`], ['games', 'Game lines']]} />
-      {q.t !== 'games' && <><input className="in" placeholder="Player or team" aria-label="Filter by player or team" value={q.q} onChange={(e) => set({ q: e.target.value })} style={{ flex: '1 1 140px', maxWidth: 210 }} /><Multi all="All markets" v={q.m} on={(m) => set({ m })} o={marketsFor(l).filter((m) => have.has(m.key)).map((m) => ({ k: m.key, n: m.label }))} /><Multi all="All games" v={q.g} on={(g) => set({ g })} o={d.games.map((g: any) => ({ k: g.id, s: `${g.away} @ ${g.home}`, n: `${g.away} at ${g.home}`, c: time(g.start) }))} /></>}
+      {q.t !== 'games' && <><input className="in" placeholder="Player or team" aria-label="Filter by player or team" value={q.q} onChange={(e) => set({ q: e.target.value })} style={{ flex: '1 1 140px', maxWidth: 210 }} /><Multi all="All markets" v={q.m} on={(m) => set({ m })} o={marketsFor(l).filter((m) => have.has(m.key)).map((m) => ({ k: m.key, n: m.label }))} /><GamePick l={l} v={q.g} on={(g) => set({ g })} games={d.games} /></>}
       {q.t === 'shop' && <label className="row sm mut">Sort by<select value={q.s} onChange={(e) => set({ s: e.target.value })}><option value="gap">Biggest disagreement</option><option value="ev">Best value</option><option value="hold">Lowest combined margin</option></select></label>}</div>
     {q.t === 'shop' && <Shop a={base} d={d} l={l} books={books} s={q.s} n={n} more={() => setN(n + 80)} />}
     {q.t === 'mid' && <><p className="note" style={{ marginBottom: 10 }}>Two books hang different numbers. Take the over at the lower one and the under at the higher one, and both win if the result lands between them. The cost is what you lose when it does not.</p><Pairs a={mids} d={d} l={l} none="No middles right now" sub="Books agree on every line at the moment." mid /></>}

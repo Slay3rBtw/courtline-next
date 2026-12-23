@@ -2,11 +2,10 @@ import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { League } from '../shared/markets.ts';
 import { stripGames } from '../shared/strip.ts';
-import { day, settings, spread, team, time, useApi } from './lib.ts';
+import { dayName, settings, spread, team, time, useApi } from './lib.ts';
 import { A, gLink, Logo } from './ui.tsx';
 
 const SPEED = 34;
-const dayName = (t: number) => { const k = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : day(t, { weekday: 'short', day: 'numeric' }); };
 
 /**
  * The row's position. While it slides by itself the browser's compositor moves it, so busy pages cannot make it stutter.

@@ -4,7 +4,7 @@ import type { League } from '../shared/markets.ts';
 import type { Leg } from '../shared/grade.ts';
 import { backText, injTag, type Injury } from '../shared/inj.ts';
 import { Wall } from './account.tsx';
-import { face, field, go, legKey, LOCK, logo, odds, PREVIEW, slip, team, toggleLeg, ui, useApi } from './lib.ts';
+import { dayName, face, field, go, legKey, LOCK, logo, odds, PREVIEW, slip, team, time, toggleLeg, ui, useApi } from './lib.ts';
 
 export function A({ to, children, ...p }: { to: string; children: ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   return <a href={PREVIEW ? '#preview' : to} {...p} onClick={(e) => { p.onClick?.(e); if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); }}>{children}</a>;
@@ -44,6 +44,15 @@ export function Pop({ label, children, on, right, icon }: { label: ReactNode; ch
 export function Multi({ all, v, on, o }: { all: string; v: string; on: (v: string) => void; o: { k: string; n: ReactNode; s?: string; c?: ReactNode }[] }) {
   const a = v ? v.split(',') : [], one = o.find((x) => x.k === a[0]), nm = one?.s ?? (typeof one?.n === 'string' ? one.n : a[0]);
   return <Pop on={a.length > 0} label={!a.length ? all : a.length === 1 ? nm : `${nm} +${a.length - 1}`}><button className="op" role="menuitemcheckbox" aria-checked={!a.length} onClick={() => on('')}><span className="ck"><Check size={11} strokeWidth={3.5} /></span>{all}</button>{o.map((x) => <button key={x.k} className="op" role="menuitemcheckbox" aria-checked={a.includes(x.k)} onClick={() => on((a.includes(x.k) ? a.filter((y) => y !== x.k) : [...a, x.k]).join(','))}><span className="ck"><Check size={11} strokeWidth={3.5} /></span><span className="gr">{x.n}</span>{x.c != null && <span className="dim sm">{x.c}</span>}</button>)}</Pop>;
+}
+/** The games menu. Games sit under their day, and a day's own tick selects or clears all of it. */
+export function GamePick({ l, v, on, games }: { l: League; v: string; on: (v: string) => void; games: { id: string; start: number; home: string; away: string }[] }) {
+  const a = v ? v.split(',') : [], by = new Map<string, typeof games>(); for (const g of [...games].sort((x, y) => x.start - y.start)) { const k = dayName(g.start, true); (by.get(k) ?? by.set(k, []).get(k)!).push(g); }
+  const full = [...by].filter(([, x]) => x.every((g) => a.includes(g.id))), loose = games.filter((g) => a.includes(g.id) && !full.some(([, x]) => x.includes(g))), nm = [...full.map(([k]) => k), ...loose.map((g) => `${g.away} @ ${g.home}`)];
+  const put = (ids: string[], add: boolean) => { const s = new Set(a.filter((x) => !ids.includes(x))); if (add) ids.forEach((x) => s.add(x)); on([...s].join(',')); }, Ck = () => <span className="ck"><Check size={11} strokeWidth={3.5} /></span>;
+  return <Pop on={a.length > 0} label={!nm.length ? 'All games' : nm.length < 3 ? nm.join(', ') : `${nm[0]} +${nm.length - 1}`}><button className="op" role="menuitemcheckbox" aria-checked={!a.length} onClick={() => on('')}><Ck />All games</button>
+    {[...by].map(([k, x]) => { const n = x.filter((g) => a.includes(g.id)).length, st = n === x.length ? true : n ? 'mixed' : false; return <div key={k} role="group" aria-label={k}><button className="op dayop" role="menuitemcheckbox" aria-checked={st} onClick={() => put(x.map((g) => g.id), st !== true)}><Ck /><b className="gr">{k}</b><span className="dim sm">{x.length} {x.length === 1 ? 'game' : 'games'}</span></button>
+      {x.map((g) => <button key={g.id} className="op sub1" role="menuitemcheckbox" aria-checked={a.includes(g.id)} onClick={() => put([g.id], !a.includes(g.id))}><Ck /><span className="gr row"><Logo l={l} t={g.away} s={18} />{g.away} at <Logo l={l} t={g.home} s={18} />{g.home}</span><span className="dim sm">{time(g.start)}</span></button>)}</div>; })}</Pop>;
 }
 export const Switch = ({ on, set, children, title }: { on: boolean; set: (v: boolean) => void; children: ReactNode; title?: string }) => <button className="sw" aria-pressed={on} title={title} onClick={() => set(!on)}><i />{children}</button>;
 /** Keeps the selected item of a scrolling row in view. */
