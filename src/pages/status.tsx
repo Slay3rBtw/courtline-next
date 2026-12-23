@@ -15,10 +15,11 @@ export function Status() {
 export function SettingsPage() {
   const s = settings.use(), up = (p: Partial<typeof s>) => settings.set((x) => ({ ...x, ...p })), R = ({ n, h, children }: any) => <div className="row sp wrap" style={{ padding: '15px 0', borderTop: '1px solid var(--ln2)', gap: 14 }}><div><b>{n}</b><br /><span className="sm dim">{h}</span></div>{children}</div>;
   return <><div className="ph"><h1>Settings</h1></div><section className="card pad" style={{ maxWidth: 720 }}>
-    <div className="row sp wrap" style={{ paddingBottom: 15 }}><div><b>Theme</b><br /><span className="sm dim">Auto follows your device</span></div><Seg label="Theme" v={s.theme} on={(theme) => up({ theme })} o={[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]} /></div>
+    <div className="row sp wrap" style={{ paddingBottom: 15 }}><div><b>Theme</b><br /><span className="sm dim">Auto follows your device</span></div><Seg label="Theme" v={s.theme} on={(theme) => up({ theme })} o={[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']]} /></div>
+    <R n="Colors" h="Blue and orange are easier to tell apart if red and green look alike"><Seg label="Colors" v={s.cb ? 'b' : 'g'} on={(v) => up({ cb: v === 'b' })} o={[['g', 'Green and red'], ['b', 'Blue and orange']]} /></R>
     <R n="Odds" h="How prices are written"><Seg label="Odds" v={s.odds} on={(odds) => up({ odds })} o={[['us', 'American'], ['dec', 'Decimal']]} /></R>
     <R n="Unit size" h="Used to show your profit in money"><span className="row"><select aria-label="Currency" value={s.cur} onChange={(e) => up({ cur: e.target.value })}>{['$', '₹', '€', '£', 'C$', 'A$'].map((c) => <option key={c}>{c}</option>)}</select><input className="in" aria-label="Unit size" inputMode="decimal" style={{ width: 96 }} defaultValue={s.unit} onBlur={(e) => { const n = Number(e.target.value); if (n > 0) up({ unit: n }); else e.target.value = String(s.unit); }} /></span></R>
-    <R n="Games on the chart" h="What a player page opens with"><Seg label="Games" v={s.win} on={(win) => up({ win })} o={[[10, '10'], [15, '15'], [25, '25'], [50, '50']]} /></R>
+    <R n="Games on the chart" h="What a player page opens with"><Seg label="Games" v={s.win} on={(win) => up({ win })} o={[[5, '5'], [10, '10'], [15, '15'], [20, '20'], [30, '30']]} /></R>
     <R n="Closing lines on the chart" h="A mark on each bar for the line that night"><Seg label="Closing lines" v={s.closes ? 'on' : 'off'} on={(v) => up({ closes: v === 'on' })} o={[['on', 'Show'], ['off', 'Hide']]} /></R>
     <R n="Your data" h={`${bets.get().length} tracked bets, stored in this browser. Times use your device's time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`}><span /></R></section></>;
 }

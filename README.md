@@ -35,6 +35,16 @@ A missing number shows as a dash. Nothing is estimated to fill a gap, and projec
 
 These are public feeds without a contract. If one changes or blocks requests, that part goes blank and `/status` says so.
 
+## What is in it
+
+- **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. Filters live in the address bar and can be saved.
+- **Player research**: chart against the real closing lines, "games like the next one" filters, teammates in or out, prices and alternate lines, matchup radar, shot zones, splits, similar players and roles. Use the left and right arrow keys to change player, Shift with up and down to change stat.
+- **Trends**: the strongest streaks that fit tonight's situation, next to what the price needs.
+- **Odds**: every book side by side, middles, arbitrage and game lines.
+- **What works**: the popular betting angles tested at closing prices. None of the simple ones made money this season.
+
+The matchup grade describes the opponent: what they allow the position, their team defense, pace, and where the player gets the ball. It ignores the price and is not a prediction.
+
 ## How it is laid out
 
 - `shared/` market definitions, odds maths and bet grading, used by server and browser

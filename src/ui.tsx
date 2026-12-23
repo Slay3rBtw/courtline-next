@@ -1,7 +1,8 @@
+import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { League } from '../shared/markets.ts';
 import type { Leg } from '../shared/grade.ts';
-import { face, go, legKey, logo, odds, PREVIEW, slip, team, toggleLeg, ui } from './lib.ts';
+import { face, field, go, legKey, logo, odds, PREVIEW, slip, team, toggleLeg, ui } from './lib.ts';
 
 export function A({ to, children, ...p }: { to: string; children: ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   return <a href={PREVIEW ? '#preview' : to} {...p} onClick={(e) => { p.onClick?.(e); if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); }}>{children}</a>;
@@ -17,14 +18,29 @@ export function Face({ id, name, s = 34 }: { id: string; name: string; s?: numbe
 export const Logo = ({ l, t, s = 24 }: { l: League; t: string; s?: number }) => { const x = team(l, t); return x.logo ? <img className="tl" src={logo(l, t)} width={s} height={s} alt="" loading="lazy" /> : null; };
 export const Ghost = ({ l, t, style }: { l: League; t: string; style: React.CSSProperties }) => <img className="ghost" src={logo(l, t, true)} alt="" style={style} />;
 
-export function Seg<T extends string | number>({ v, on, o, label }: { v: T; on: (v: T) => void; o: readonly (readonly [T, string])[]; label: string }) {
-  return <div className="seg" role="group" aria-label={label}>{o.map(([k, n]) => <button key={k} aria-pressed={k === v} onClick={() => on(k)}>{n}</button>)}</div>;
+/** A face ringed in the team colour with the team badge on it. */
+export const TeamFace = ({ p, l, s = 34 }: { p: { id: string; name: string; team: string }; l: League; s?: number }) => <span className="pf" style={field(team(l, p.team))}><Face id={p.id} name={p.name} s={s} /><Logo l={l} t={p.team} s={Math.round(s * 0.46)} /></span>;
+
+export function Seg<T extends string | number>({ v, on, o, label, full }: { v: T; on: (v: T) => void; o: readonly (readonly [T, string])[]; label: string; full?: boolean }) {
+  return <div className={`seg${full ? ' full' : ''}`} role="group" aria-label={label}>{o.map(([k, n]) => <button key={k} aria-pressed={k === v} onClick={() => on(k)}>{n}</button>)}</div>;
 }
+export function Pop({ label, children, on, right, icon }: { label: ReactNode; children: ReactNode; on?: boolean; right?: boolean; icon?: ReactNode }) {
+  const [open, set] = useState(false), r = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const f = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !r.current?.contains(e.target as Node)) set(false); }; addEventListener('pointerdown', f); addEventListener('keydown', f); return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); }; }, [open]);
+  return <div className="pop" ref={r}><button className={`btn${on ? ' on' : ''}`} aria-expanded={open} onClick={() => set(!open)}>{icon}{label}<ChevronDown size={14} className="dim" /></button>{open && <div className={`pn${right ? ' rt' : ''}`}>{children}</div>}</div>;
+}
+/** Dropdown with tick boxes. The value is a comma list, so it can live in the address bar. */
+export function Multi({ all, v, on, o }: { all: string; v: string; on: (v: string) => void; o: { k: string; n: ReactNode; s?: string; c?: ReactNode }[] }) {
+  const a = v ? v.split(',') : [], one = o.find((x) => x.k === a[0]), nm = one?.s ?? (typeof one?.n === 'string' ? one.n : a[0]);
+  return <Pop on={a.length > 0} label={!a.length ? all : a.length === 1 ? nm : `${nm} +${a.length - 1}`}><button className="op" role="menuitemcheckbox" aria-checked={!a.length} onClick={() => on('')}><span className="ck"><Check size={11} strokeWidth={3.5} /></span>{all}</button>{o.map((x) => <button key={x.k} className="op" role="menuitemcheckbox" aria-checked={a.includes(x.k)} onClick={() => on((a.includes(x.k) ? a.filter((y) => y !== x.k) : [...a, x.k]).join(','))}><span className="ck"><Check size={11} strokeWidth={3.5} /></span><span className="gr">{x.n}</span>{x.c != null && <span className="dim sm">{x.c}</span>}</button>)}</Pop>;
+}
+export const Switch = ({ on, set, children, title }: { on: boolean; set: (v: boolean) => void; children: ReactNode; title?: string }) => <button className="sw" aria-pressed={on} title={title} onClick={() => set(!on)}><i />{children}</button>;
 /** Keeps the selected item of a scrolling row in view. */
 export function useReveal(k: string) { const r = useRef<HTMLDivElement>(null); useEffect(() => { const e = r.current, x = e?.querySelector<HTMLElement>('[aria-pressed=true]'); if (e && x) e.scrollLeft = x.offsetLeft - e.offsetLeft - (e.clientWidth - x.offsetWidth) / 2; }, [k]); return r; }
 export const Chip = ({ on, children, ...p }: { on: boolean; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button className="chip" aria-pressed={on} {...p}>{children}</button>;
 export const BK: Record<string, string> = { DraftKings: 'DK', Unibet: 'UNI', Bovada: 'BOV' };
-export const Book = ({ b }: { b: string }) => <span className="bk" title={b}>{BK[b] ?? b}</span>;
+const BC: Record<string, [string, string]> = { DraftKings: ['#61b510', '#0b1403'], Unibet: ['#147b45', '#fff'], Bovada: ['#cc0000', '#fff'] };
+export const Book = ({ b }: { b: string }) => <span className="bk" title={b} style={BC[b] ? ({ '--bc': BC[b][0], '--bi': BC[b][1] } as React.CSSProperties) : undefined}>{BK[b] ?? b}</span>;
 
 /** A price you can tap to add to your slip. */
 export function Price({ leg, show = 'price' }: { leg: Leg; show?: 'price' | 'line' }) {
@@ -33,8 +49,8 @@ export function Price({ leg, show = 'price' }: { leg: Leg; show?: 'price' | 'lin
     {show === 'line' && leg.line != null && <span className="dim">{leg.side === 'over' ? 'O' : leg.side === 'under' ? 'U' : ''} {leg.line}</span>}<span>{odds(leg.odds)}</span>{leg.book && <span className="dim">{BK[leg.book] ?? leg.book}</span>}
   </button>;
 }
-/** Diverging tint: blue leans over, orange leans under, neutral at zero. x runs from -1 to 1. */
-export const tint = (x: number | null): React.CSSProperties => (x == null || Math.abs(x) < 0.04 ? {} : { background: `color-mix(in srgb, var(--${x > 0 ? 'over' : 'under'}) ${Math.round(Math.min(1, Math.abs(x)) * 46)}%, transparent)` });
+/** Diverging tint: the hit colour above zero, the miss colour below it, neutral at zero. x runs from -1 to 1. */
+export const tint = (x: number | null): React.CSSProperties => (x == null || Math.abs(x) < 0.04 ? {} : { background: `color-mix(in srgb, var(--${x > 0 ? 'over' : 'under'}) ${Math.round(Math.min(1, Math.abs(x)) * 62)}%, transparent)` });
 export function Hit({ h, side = 'over', n = true }: { h: [number, number, number] | null; side?: 'over' | 'under'; n?: boolean }) {
   if (!h || !h[2]) return <span className="dim">–</span>;
   const x = side === 'over' ? h[0] : h[1], p = x / h[2], lean = (h[0] - h[1]) / h[2];
@@ -42,7 +58,19 @@ export function Hit({ h, side = 'over', n = true }: { h: [number, number, number
 }
 /** Defense rank. 1 gives up the least (leans under), 30 or 32 the most (leans over). */
 export const Def = ({ d, l }: { d: [number, number | null] | null; l: League }) => { if (!d) return <span className="dim">–</span>; const n = l === 'NBA' ? 30 : 32; return <span className="heat" style={tint(((d[0] - 1) / (n - 1)) * 2 - 1)} title={d[1] == null ? '' : `Players at this position score ${d[1] >= 0 ? '+' : ''}${Math.round(d[1] * 100)}% against them, compared with their own averages`}>{d[0]}</span>; };
-export const Rk = ({ n, of }: { n: number | undefined; of: number }) => (n ? <span className={`rk ${n <= of / 6 ? 'hi' : n > of - of / 6 ? 'lo' : ''}`}>{n}</span> : <span className="dim">–</span>);
+/** League rank where 1 is best. */
+export const Rk = ({ n, of }: { n: number | undefined; of: number }) => (n ? <span className="rk noflip" style={tint((1 - ((n - 1) / (of - 1)) * 2) * 0.9)}>{n}</span> : <span className="dim">–</span>);
+/** Letter for a matchup score. 100 is the friendliest matchup for the side being looked at. */
+export const letter = (s: number) => (['F', 'D', 'D+', 'C-', 'C', 'C+', 'B-', 'B', 'B+', 'A-', 'A', 'A+'] as const)[[12, 22, 30, 37, 45, 53, 60, 67, 74, 81, 89].filter((x) => s >= x).length];
+const gcol = (s: number) => (s >= 74 ? '#2fce76' : s >= 60 ? '#9bcf4a' : s >= 45 ? '#e8c03c' : s >= 30 ? '#f0953f' : '#f0686b');
+export function Grade({ g, side = 'over', opp, big }: { g: any; side?: 'over' | 'under'; opp?: string | null; big?: boolean }) {
+  if (!g) return <span className="dim">–</span>;
+  const f = (x: number | null) => (x == null ? null : side === 'over' ? x : 100 - x), s = f(g.s)!, R: [string, number | null][] = [['Allowed to this position', f(g.pos)], ['Team defense on this stat', f(g.team)], ['Pace', f(g.pace)], ['Where they shoot or get the ball', f(g.fit)]];
+  return <span className="gd" style={{ '--gc': gcol(s), ...(big ? { fontSize: 25, height: 38, minWidth: 48, borderRadius: 8 } : {}) } as React.CSSProperties} aria-label={`Matchup grade ${letter(s)}`} onPointerMove={(e) => tip(e, <><b>{letter(s)} matchup for the {side}{opp ? ` vs ${opp}` : ''}</b>{R.filter((x) => x[1] != null).map(([n, v]) => <KV key={n} k={n} v={`${v}/100`} />)}<p className="xs dim" style={{ marginTop: 6 }}>Describes the opponent only. It ignores the price.</p></>)} onPointerLeave={() => tip(null)}>{letter(s)}</span>;
+}
+/** Board cells: the heat fills the whole cell. */
+export const HitTd = ({ h, side, n }: { h: [number, number, number] | null; side: 'over' | 'under'; n?: boolean }) => { if (!h?.[2]) return <td className="ht dim">–</td>; const x = side === 'over' ? h[0] : h[1], p = x / h[2]; return <td className="ht noflip" style={tint(h[2] < 3 ? 0 : (p - 0.5) * 2)}>{Math.round(100 * p)}%{n && <small>{x}/{h[2]}</small>}</td>; };
+export const RankTd = ({ r, n, side, title, inv }: { r: number | null | undefined; n: number; side: 'over' | 'under'; title?: string; inv?: boolean }) => (r == null ? <td className="ht dim">–</td> : <td className="ht noflip" title={title} style={tint((((r - 1) / (n - 1)) * 2 - 1) * ((side === 'over') !== !!inv ? 1 : -1))}>{r}</td>);
 export function Inj({ i }: { i: { status: string; part?: string | null; note?: string | null } | null }) { return i ? <span className={`tag ${/out|reserve|suspen|doubt/i.test(i.status) ? 'out' : ''}`} title={i.note ?? i.part ?? ''}>{i.status === 'Injured Reserve' ? 'IR' : i.status}</span> : null; }
 
 export const Load = ({ h = 320, n = 1 }: { h?: number; n?: number }) => <div className="stack" aria-busy="true" aria-label="Loading">{Array.from({ length: n }, (_, i) => <div key={i} className="sk" style={{ height: h }} />)}</div>;

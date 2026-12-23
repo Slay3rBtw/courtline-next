@@ -44,8 +44,9 @@ function store<T>(key: string, init: T) {
   addEventListener('storage', (e) => { if (e.key === key && e.newValue) { v = JSON.parse(e.newValue); f.forEach((x) => x()); } });
   return { get: () => v, set, use: () => useSyncExternalStore((c) => { f.add(c); return () => f.delete(c); }, () => v) };
 }
-export interface Settings { theme: 'auto' | 'light' | 'dark'; odds: 'us' | 'dec'; unit: number; cur: string; win: number; league: League; closes: boolean }
-export const settings = store<Settings>('cl.settings', { theme: 'auto', odds: 'us', unit: 10, cur: '$', win: 15, league: 'NBA', closes: true });
+export interface Settings { theme: 'auto' | 'light' | 'dark'; odds: 'us' | 'dec'; unit: number; cur: string; win: number; league: League; closes: boolean; cb: boolean; strip: boolean; stack: boolean; hide: string; v: number }
+export const settings = store<Settings>('cl.settings2', { theme: 'dark', odds: 'us', unit: 10, cur: '$', win: 20, league: 'NBA', closes: true, cb: false, strip: true, stack: true, hide: '', v: 2 });
+export const views = store<{ l: League; n: string; q: Record<string, string> }[]>('cl.views', []);
 export const slip = store<Leg[]>('cl.slip', []);
 export const bets = store<Bet[]>('cl.bets', []);
 export const pins = store<string[]>('cl.pins', []);
@@ -72,7 +73,7 @@ export const field = (t: Team) => ({ '--tc': t.color, '--tk': inkOn(t.color), '-
 /* ---------- formatting ---------- */
 export const odds = (a: number | null | undefined, f = settings.get().odds) => (a == null ? '–' : f === 'dec' ? toDecimal(a)!.toFixed(2) : a > 0 ? `+${a}` : `−${-a}`);
 export const pct = (x: number | null | undefined, d = 0) => (x == null || !Number.isFinite(x) ? '–' : `${(100 * x).toFixed(d)}%`);
-export const sgn = (x: number | null | undefined, d = 1) => (x == null ? '–' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(d)}`);
+export const sgn = (x: number | null | undefined, d = 1) => { if (x == null) return '–'; const t = Math.abs(x).toFixed(d); return `${Number(t) === 0 ? '' : x > 0 ? '+' : '−'}${t}`; };
 export const spct = (x: number | null | undefined, d = 1) => (x == null ? '–' : `${sgn(Number((100 * x).toFixed(d)) || 0, d)}%`);
 export const num = (x: number | null | undefined, d = 1) => (x == null ? '–' : (Number.isInteger(x) ? String(x) : x.toFixed(d)).replace('-', '−'));
 export const spread = (x: number | null | undefined) => (x == null ? '–' : x === 0 ? 'PK' : sgn(x, Number.isInteger(x) ? 0 : 1));
@@ -86,7 +87,7 @@ export const last = (n: string) => { const p = n.split(' '); return p.length > 1
 
 /* ---------- router ---------- */
 const nav = new Set<() => void>(); addEventListener('popstate', () => nav.forEach((f) => f()));
-let mem = '/nba'; const loc = () => (PREVIEW ? mem : location.pathname + location.search);
+let mem = '/nba/props'; const loc = () => (PREVIEW ? mem : location.pathname + location.search);
 export function go(to: string, replace = false) { if (to === loc()) return; if (PREVIEW) mem = to; else history[replace ? 'replaceState' : 'pushState'](null, '', to); nav.forEach((f) => f()); if (!replace) scrollTo(0, 0); }
 export const usePath = () => useSyncExternalStore((c) => { nav.add(c); return () => nav.delete(c); }, loc);
 /** Keeps a page's filters in the address bar, so any view can be bookmarked or shared. */

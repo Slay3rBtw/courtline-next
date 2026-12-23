@@ -11,7 +11,7 @@ for (const l of ['NBA', 'NFL'] as const) {
   const games = now.games.map((g: any) => g.id);
   for (const d of days) if (d.k !== now.day) { const x = await add(core, `slate/${l}?d=${d.k}`); x.days = days; games.push(...x.games.map((g: any) => g.id)); }
   const board = await add(core, `board/${l}`), people: Record<string, unknown> = {}, ids = new Set<string>(Object.keys(board.players));
-  for (const u of [`movers/${l}`, `injuries/${l}`, `lab/${l}`, `teams/${l}/${s}`, `leaders/${l}/${s}`, ...(l === 'NBA' ? [0, 5, 10, 15] : [0, 4, 6]).map((n) => `dvp/${l}/${s}/${n}`)]) await add(core, u);
+  for (const u of [`movers/${l}`, `trends/${l}`, `injuries/${l}`, `lab/${l}`, `teams/${l}/${s}`, `leaders/${l}/${s}`, ...(l === 'NBA' ? [0, 5, 10, 15] : [0, 4, 6]).map((n) => `dvp/${l}/${s}/${n}`)]) await add(core, u);
   for (const x of (core[`leaders/${l}/${s}`] as any[]).sort((a, b) => (b.v.pts ?? b.v.fpts ?? b.v.recYds ?? 0) - (a.v.pts ?? a.v.fpts ?? a.v.recYds ?? 0)).slice(0, 60)) ids.add(x.id);
   await pool(games, 6, (g: string) => add(core, `game/${g}`)); await pool(boot.teams.filter((t: any) => t.league === l), 6, (t: any) => add(core, `team/${l}/${t.abbr}`));
   await pool([...ids], 6, async (p) => { await add(people, `player/${p}`); if (l === 'NBA') await add(people, `shots/${p}/${s}`); });

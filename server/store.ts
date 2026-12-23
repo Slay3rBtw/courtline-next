@@ -23,7 +23,7 @@ const memo = new Map<string, unknown>();
 /** 'live' keeps everything that only depends on finished games, so a price update never retrains the model. */
 export function bump(kind: 'all' | 'live' = 'all') {
   version++;
-  if (kind === 'all') memo.clear(); else for (const k of memo.keys()) if (/^(board|mv|up|ros|us):/.test(k)) memo.delete(k);
+  if (kind === 'all') memo.clear(); else for (const k of memo.keys()) if (/^(board|tr|mv|up|ros|us):/.test(k)) memo.delete(k);
   for (const f of listeners) f();
 }
 /** Caches a derived result until the data changes. */

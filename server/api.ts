@@ -62,6 +62,7 @@ api.get('/team/:league/:abbr', send(url, (r) => {
 api.get('/leaders/:league/:season', send(url, (r) => { const l = lg(r); return A.leaders(l, sn(r, l)); }));
 api.get('/dvp/:league/:season/:last', send(url, (r) => { const l = lg(r), next = Object.fromEntries([...teams.values()].filter((t) => t.league === l).map((t) => { const g = A.upcomingFor(l, t.abbr); return [t.abbr, g ? { id: g.id, opp: g.home === t.abbr ? g.away : g.home, start: g.start } : null]; })); return { pos: A.DVP_POS[l], stats: A.DVP_STATS[l], rows: A.dvp(l, sn(r, l), Math.min(20, Number(r.params.last) || 0)), next }; }));
 api.get('/injuries/:league', send(url, (r) => { const l = lg(r); return [...players.values()].filter((p) => p.league === l && p.roster && p.inj).map((p) => { const u = A.upcomingFor(l, p.team), a = A.usage(l, p.team).find((x) => x.id === p.id); return { ...A.cardP(p.id), date: p.inj.date, v: a?.v ?? null, next: u ? { id: u.id, opp: u.home === p.team ? u.away : u.home, start: u.start } : null }; }); }));
+api.get('/trends/:league', send(url, (r) => A.trends(lg(r))));
 api.get('/movers/:league', send(url, (r) => A.movers(lg(r))));
 api.get('/lab/:league', send(url, (r) => { const l = lg(r); return { bt: backtest(l), angles: A.angles(l), games: gameCheck(l) }; }));
 api.get('/status', (_r, w) => {

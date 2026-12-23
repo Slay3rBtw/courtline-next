@@ -128,13 +128,57 @@ export const dvp = (l: League, s: number, last = 0) => cached(`dvp:${l}:${s}:${l
   return rows;
 });
 const COMBO: Record<string, string[]> = { pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'], sb: ['stl', 'blk'], rushRec: ['rushYds', 'recYds'], passRush: ['passYds', 'rushYds'], longRec: ['recYds'], longRush: ['rushYds'], longCmp: ['passYds'], passAtt: ['cmp'], fpts: ['pra'] };
-export function dvpCell(l: League, team: string, pos: string, mk: string): { r: number; d: number | null; v: number | null } | null {
-  const row = dvp(l, season(l)).find((x) => x.team === team)?.c[pos];
+export function dvpCell(l: League, team: string, pos: string, mk: string, s = season(l)): { r: number; d: number | null; v: number | null } | null {
+  const row = dvp(l, s).find((x) => x.team === team)?.c[pos];
   if (!row) return null;
   if (row[mk]) return row[mk];
   const parts = COMBO[mk]?.map((k) => row[k]).filter(Boolean);
   return parts?.length === COMBO[mk]?.length && parts?.length ? { r: Math.round(parts.reduce((a, x) => a + x.r, 0) / parts.length), d: r3(parts.reduce((a, x) => a + (x.d ?? 0), 0) / parts.length), v: null } : null;
 }
+
+/* ---------- matchup grade ---------- */
+/** The team-level number that matters for each market. `inv` marks columns where rank 1 helps the over. */
+const ALLOW: Record<League, Record<string, [string, boolean?]>> = {
+  NBA: { pts: ['drtg'], reb: ['oreba'], ast: ['oast'], tpm: ['otpm'], stl: ['tov'], blk: ['paint', true] },
+  NFL: { passYds: ['opass'], cmp: ['opass'], passAtt: ['opass'], passTd: ['opass'], longCmp: ['opass'], int: ['tk', true], rushYds: ['orush'], rushAtt: ['orush'], longRush: ['oypc'], recYds: ['opass'], rec: ['opass'], tgts: ['opass'], longRec: ['opass'], atd: ['opp'], kpts: ['opp'], fgm: ['opp'], xpm: ['opp'] },
+};
+const avgN = (a: (number | null | undefined)[]) => { const b = a.filter((x): x is number => x != null); return b.length ? b.reduce((x, y) => x + y, 0) / b.length : null; };
+/** How well a player's own shot or target locations suit each defense, as a 0-100 percentile across the league. */
+const fit = (l: League, pid: string, opp: string, run: boolean) => {
+  const all = cached(`fit:${l}:${pid}:${run}`, () => {
+    const s = season(l), z = zoneTable(l, s), p = players.get(pid), key = l === 'NBA' ? 'z' : run ? 'rg' : p?.pos === 'QB' ? 'pz' : 'rz', dk = l === 'NBA' ? 'z' : run ? 'rg' : 'pz', st = l === 'NBA' || run ? 2 : 3, n = l === 'NBA' ? 12 : run ? 14 : 36, me = new Array(n).fill(0);
+    for (const x of byPlayer.get(pid) ?? []) if (x.g.season === s && played(x)) x.s[key]?.forEach((v: number, i: number) => (me[i] += v));
+    // Attempts sit at a different offset in each table: [made, tried], [tries, catches, yards] and [carries, yards].
+    const tries = (a: number[], i: number) => a[i * st + (l === 'NBA' ? 1 : 0)], gain = (a: number[], i: number) => a[i * st + (l === 'NBA' ? 0 : st - 1)] * (l === 'NBA' && i > 2 ? 1.5 : 1);
+    let tot = 0; for (let i = 0; i < n / st; i++) tot += tries(me, i);
+    if (tot < (l === 'NBA' ? 60 : 20)) return null;
+    const r = [...z.def].map(([t, d]) => { let e = 0; for (let i = 0; i < n / st; i++) e += (tries(me, i) / tot) * (gain(d[dk], i) / Math.max(1, tries(d[dk], i))); return [t, e] as const; }).sort((a, b) => a[1] - b[1]);
+    return new Map(r.map(([t], i) => [t, Math.round((100 * i) / Math.max(1, r.length - 1))]));
+  });
+  return all?.get(opp) ?? null;
+};
+export interface Grade { s: number; pos: number | null; team: number | null; pace: number | null; fit: number | null }
+/** 0 is the hardest possible matchup for an over and 100 the easiest. Four plain ranks, averaged with fixed weights. */
+export function grade(l: League, pid: string, opp: string, mk: string): Grade | null {
+  const p = players.get(pid), base = mk.split('.').pop()!, n = l === 'NBA' ? 30 : 32; if (!p) return null;
+  const row = teamTable(l, season(l)).rows.find((x) => x.team === opp), q = (r: number | undefined, inv = false) => (r == null ? null : Math.round((100 * (inv ? n - r : r - 1)) / (n - 1)));
+  const d = dvpCell(l, opp, posGroup(p), base), parts = marketsFor(l).find((x) => x.key === base)?.stats ?? [base];
+  const g = { pos: d ? q(d.r) : null, team: avgN(parts.map((k) => { const a = ALLOW[l][k]; return a ? q(row?.rank[a[0]], a[1]) : null; })), pace: l === 'NBA' ? q(row?.rank.pace, true) : null, fit: l === 'NBA' ? (parts.some((k) => k === 'pts' || k === 'tpm') ? fit(l, pid, opp, false) : null) : /rush/i.test(base) ? fit(l, pid, opp, true) : /rec|tgt|pass|cmp/i.test(base) ? fit(l, pid, opp, false) : null };
+  if (g.pos == null && g.team == null) return null;
+  const W = [[g.pos, 0.45], [g.team, 0.2], [g.pace, 0.15], [g.fit, 0.2]] as const, w = W.reduce((a, x) => a + (x[0] == null ? 0 : x[1]), 0);
+  return { ...g, team: g.team == null ? null : Math.round(g.team), s: Math.round(W.reduce((a, x) => a + (x[0] ?? 0) * x[1], 0) / w) };
+}
+/** A player's two most used shot zones or target depths, with this defense's rank against each. */
+const spots = (l: League, pid: string, opp: string) => cached(`sp:${l}:${pid}:${opp}`, () => {
+  if (l !== 'NBA') return [];
+  const s = season(l), z = zoneTable(l, s).def.get(opp), me = new Array(12).fill(0); for (const x of byPlayer.get(pid) ?? []) if (x.g.season === s && played(x)) x.s.z?.forEach((v: number, i: number) => (me[i] += v));
+  const tot = me.reduce((a, x, i) => a + (i % 2 ? x : 0), 0); if (tot < 40 || !z) return [];
+  return [0, 1, 2, 3, 4, 5].map((i) => [i, Math.round((100 * me[i * 2 + 1]) / tot), z.rk.z[i]]).sort((a, b) => b[1] - a[1]).slice(0, 2);
+});
+/** Days off before a game. 0 is a back-to-back. */
+const restMap = (l: League) => cached(`rest:${l}`, () => { const m = new Map<string, number>(), t = new Map<string, number>(); for (const g of [...games.values()].filter((x) => x.league === l && x.state !== 'off').sort((a, b) => a.start - b.start)) for (const k of [g.home, g.away]) { const x = t.get(k); if (x) m.set(`${g.id}|${k}`, Math.min(9, Math.round((g.start - x) / DAY) - 1)); t.set(k, g.start); } return m; });
+/** Regulars who are ruled out right now. */
+const outNow = (l: League, t: string) => cached(`us:out:${l}:${t}`, () => usage(l, t).filter((u: any) => u.inj && /out|reserve|suspen/i.test(u.inj.status) && (l === 'NBA' ? u.v.min >= 20 : u.v.snapPct >= 45)).map((u) => u.id));
 
 /* ---------- props board ---------- */
 export const hits = (l: League, pg: PG[], mk: string, line: number) => {
@@ -188,11 +232,44 @@ export const board = (l: League) => cached(`board:${l}`, () => {
       const vals = all.slice(-10).map((x) => statValue(l, x.s, m)), d = dvpCell(l, opp, posGroup(p), m.split('.').pop()!);
       const av = cur.map((x) => statValue(l, x.s, m)).filter((v): v is number => v != null);
       let st = 0; for (let j = all.length - 1; j >= 0; j--) { const v = statValue(l, all[j].s, m); if (v == null || v === q.line) break; const sg = v > q.line ? 1 : -1; if (!st) st = sg; else if (Math.sign(st) === sg) st += sg; else break; }
-      out.push({ g: g.id, p: pid, m, ...q, l5: h(all.slice(-5)), l10: h(all.slice(-10)), l20: h(all.slice(-20)), sz: h(cur), h2h: h(all.filter((x) => x.opp === opp).slice(-8)), avg: av.length ? r1(av.reduce((a, b) => a + b, 0) / av.length) : null, vals, d: d ? [d.r, d.d] : null, st, home });
+      out.push({ g: g.id, p: pid, m, ...q, l5: h(all.slice(-5)), l10: h(all.slice(-10)), l20: h(all.slice(-20)), sz: h(cur), h2h: h(all.filter((x) => x.opp === opp).slice(-8)), avg: av.length ? r1(av.reduce((a, b) => a + b, 0) / av.length) : null, vals, d: d ? [d.r, d.d] : null, st, home, opp, med: av.length ? [...av].sort((a, b) => a - b)[av.length >> 1] : null, gr: grade(l, pid, opp, m), sp: spots(l, pid, opp) });
     }
   }
   const ps: Record<string, any> = {}; for (const r of out) ps[r.p] ??= { ...cardP(r.p), mins: (() => { const a = (byPlayer.get(r.p) ?? []).filter(played).slice(-10); return a.length ? r1(a.reduce((x, y) => x + (y.s.min ?? y.s.snaps ?? 0), 0) / a.length) : null; })() };
-  return { rows: out, players: ps, games: [...gs.values()].sort((a, b) => a.start - b.start).map(gameCard) };
+  const tt = new Map(teamTable(l, s).rows.map((x) => [x.team, x]));
+  for (const t of new Set(Object.values(ps).map((p: any) => p.team as string))) for (const u of usage(l, t)) if (ps[u.id]) ps[u.id].usg = (u.v as any).usg ?? (u.v as any).tshare ?? null;
+  const tr = Object.fromEntries([...new Set(out.flatMap((r) => [r.opp, ps[r.p].team]))].map((t) => { const x = tt.get(t); return [t, x ? { def: x.rank[l === 'NBA' ? 'drtg' : 'oypg'], off: x.rank[l === 'NBA' ? 'ortg' : 'ypg'], pace: x.rank[l === 'NBA' ? 'pace' : 'plays'] } : null]; }));
+  return { rows: out, players: ps, teams: tr, games: [...gs.values()].sort((a, b) => a.start - b.start).map(gameCard) };
+});
+
+/* ---------- trends ---------- */
+/** Lower bound of the true rate, so 6 for 6 does not outrank 18 for 20. */
+const wilson = (w: number, n: number) => { const z = 1.28, p = w / n; return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n); };
+const impliedP = (a: number | null) => { const d = toDecimal(a); return d ? 1 / d : null; };
+/** For every prop on the board, the strongest streak that also applies to tonight's situation. */
+export const trends = (l: League) => cached(`tr:${l}`, () => {
+  const b = board(l), s = season(l), rest = restMap(l), out: any[] = [], n = l === 'NBA' ? 30 : 32, few = l === 'NBA' ? 5 : 4;
+  for (const r of b.rows as any[]) {
+    if (r.m.includes('.') || marketsFor(l).find((x) => x.key === r.m)?.binary || r.m === 'atd') continue;
+    const p = players.get(r.p)!, g = games.get(r.g)!, all = (byPlayer.get(r.p) ?? []).filter(played), cur = all.filter((x) => x.g.season === s), sp = g.odds?.close?.spread, fav = sp == null || sp === 0 ? null : (sp < 0) === r.home, rt = rest.get(`${g.id}|${p.team}`), pos = posGroup(p), tier = r.d ? (r.d[0] <= n / 3 ? 'top' : r.d[0] > (2 * n) / 3 ? 'low' : null) : null;
+    const C: [string, PG[], string?][] = [['l10', all.slice(-10)], ['l20', all.slice(-20)], [r.home ? 'home' : 'away', cur.filter((x) => x.home === r.home).slice(-12)], ['h2h', all.filter((x) => x.opp === r.opp).slice(-6)]];
+    if (fav != null) C.push([fav ? 'fav' : 'dog', cur.filter((x) => { const q = betResult(x.g, x.home).spread; return q != null && q < 0 === fav && q !== 0; }).slice(-12)]);
+    if (l === 'NBA' && rt === 0) C.push(['b2b', cur.filter((x) => rest.get(`${x.g.id}|${x.team}`) === 0)]);
+    if (tier) C.push([tier, cur.filter((x) => { const c = dvpCell(l, x.opp, pos, r.m); return c && (tier === 'top' ? c.r <= n / 3 : c.r > (2 * n) / 3); }).slice(-12)]);
+    for (const o of outNow(l, p.team)) { if (o === r.p) continue; const on = (byPlayer.get(o) ?? []).filter((x) => x.g.season === s && x.team === p.team && played(x)), first = on[0]?.g.start ?? Infinity, ids = new Set(on.map((x) => x.g.id)); C.push(['wo', cur.filter((x) => x.team === p.team && x.g.start >= first && !ids.has(x.g.id)).slice(-12), o]); }
+    for (const side of ['over', 'under'] as const) {
+      const q = r[side]; if (!q || q.a == null || q.l !== r.line) continue; const imp = impliedP(q.a)!; let best: any = null;
+      for (const [k, a, who] of C) {
+        const v = a.map((x) => statValue(l, x.s, r.m)).filter((x): x is number => x != null), w = v.filter((x) => (side === 'over' ? x > r.line : x < r.line)).length;
+        if (v.length < (k === 'h2h' ? 5 : k === 'l10' ? 10 : k === 'l20' ? 18 : few) || w / v.length < (k === 'l20' ? 0.75 : 0.8)) continue;
+        const sc = wilson(w, v.length) - imp; if (!best || sc > best.sc) best = { sc, k, who, w, n: v.length, v, avg: r1(v.reduce((x, y) => x + y, 0) / v.length) };
+      }
+      if (best) out.push({ g: r.g, p: r.p, m: r.m, side, line: r.line, a: q.a, b: q.b, ev: q.ev, imp: r3(imp), gr: r.gr?.s ?? null, l10: r.l10, sz: r.sz, ...best, who: best.who ? cardP(best.who).name : null, sc: r3(best.sc) });
+    }
+  }
+  const seen = new Map<string, number>(); out.sort((a, c) => c.sc - a.sc);
+  const list = out.filter((x) => { const c = seen.get(x.p) ?? 0; seen.set(x.p, c + 1); return c < 2; }).slice(0, 160);
+  return { list, players: Object.fromEntries(list.map((x) => [x.p, b.players[x.p]])), games: b.games, total: out.length };
 });
 
 /* ---------- games ---------- */
@@ -228,13 +305,17 @@ export function playerView(id: string) {
   const mates = roster(l, p.team).filter((m) => m.id !== id && (l === 'NBA' || ['QB', 'RB', 'WR', 'TE'].includes(m.pos))).map((m) => { const a = (byPlayer.get(m.id) ?? []).filter((x) => x.g.season === s && x.team === p.team && played(x)); return { m, a, w: a.reduce((q, x) => q + (l === 'NBA' ? x.s.min : x.s.snapPct ?? 0), 0) / Math.max(1, a.length) }; }).filter((x) => x.a.length >= (l === 'NBA' ? 5 : 3) && x.w >= (l === 'NBA' ? 14 : 35)).sort((a, b) => b.w - a.w).slice(0, 9);
   const mg = mates.map(({ m }) => { const a = (byPlayer.get(m.id) ?? []).filter((x) => x.team === p.team), on = new Set(a.filter(played).map((x) => x.g.id)); return { on, first: a[0]?.g.start ?? Infinity }; });
   const prevStart = new Map<string, number>(); { const t = new Map<string, number>(); for (const g of leagueGames(l, s).concat(leagueGames(l, s - 1), leagueGames(l, s - 2)).sort((a, b) => a.start - b.start)) if (g.state === 'post') for (const k of [g.home, g.away]) { const x = t.get(k); if (x) prevStart.set(`${g.id}|${k}`, x); t.set(k, g.start); } }
+  const share = (x: PG) => { if (l !== 'NBA' || !x.s.min) return null; let tm = 0, mins = 0; for (const y of byGame.get(x.g.id) ?? []) if (y.team === x.team && !y.s.dnp) { tm += (y.s.fga ?? 0) + 0.44 * (y.s.fta ?? 0) + (y.s.tov ?? 0); mins += y.s.min ?? 0; } return tm ? r1((100 * (x.s.fga + 0.44 * x.s.fta + x.s.tov) * (mins / 5)) / (x.s.min * tm)) : null; };
   const logs = pl.map((x) => {
     const g = x.g, c: Record<string, any> = {}, lm = lines.get(`${g.id}|${id}`);
     if (lm) for (const mk of Object.keys(lm)) { const y = closing(g.id, id, mk)!; c[mk] = [y.line, y.o, y.u, y.l0]; }
     const pf = x.home ? g.hs! : g.as!, pa = x.home ? g.as! : g.hs!, prev = prevStart.get(`${g.id}|${x.team}`), br = betResult(g, x.home);
-    return { g: g.id, t: g.start, sn: g.season, st: g.stype, wk: g.week, tm: x.team, opp: x.opp, h: x.home ? 1 : 0, pf, pa, sp: br.spread, tot: br.total, rest: prev ? Math.min(9, Math.round((g.start - prev) / DAY) - 1) : null, out: x.team === p.team ? mg.flatMap((m, i) => (g.start >= m.first && !m.on.has(g.id) ? [i] : [])) : [], na: x.team === p.team ? mg.flatMap((m, i) => (g.start < m.first ? [i] : [])) : mg.map((_, i) => i), s: x.s, c };
+    return { g: g.id, t: g.start, sn: g.season, st: g.stype, wk: g.week, tm: x.team, opp: x.opp, h: x.home ? 1 : 0, pf, pa, sp: br.spread, tot: br.total, rest: prev ? Math.min(9, Math.round((g.start - prev) / DAY) - 1) : null, out: x.team === p.team ? mg.flatMap((m, i) => (g.start >= m.first && !m.on.has(g.id) ? [i] : [])) : [], na: x.team === p.team ? mg.flatMap((m, i) => (g.start < m.first ? [i] : [])) : mg.map((_, i) => i), s: x.s, c, u: share(x) };
   });
-  const opp = up ? (up.home === p.team ? up.away : up.home) : null, cur = pl.filter((x) => x.g.season === s);
+  const opp = up ? (up.home === p.team ? up.away : up.home) : null, cur = pl.filter((x) => x.g.season === s), pg5 = posGroup(p);
+  // Ranks of every opponent in each season, so past games can be filtered by how good the defense was.
+  const MK = marketsFor(l).filter((m) => !m.binary).map((m) => m.key), ranks = Object.fromEntries([...new Set(pl.map((x) => x.g.season))].map((q) => { const tt = new Map(teamTable(l, q).rows.map((x) => [x.team, x.rank])); return [q, Object.fromEntries([...new Set(pl.filter((x) => x.g.season === q).map((x) => x.opp))].map((t) => { const k = tt.get(t); return [t, { def: k?.[l === 'NBA' ? 'drtg' : 'oypg'] ?? null, pace: k?.[l === 'NBA' ? 'pace' : 'plays'] ?? null, dvp: Object.fromEntries(MK.map((m) => [m, dvpCell(l, t, pg5, m, q)?.r]).filter((x) => x[1])) }]; }))]; }));
+  const ld = leaders(l, s).filter((x: any) => { const q = players.get(x.id); return q && posGroup(q) === pg5 && (l === 'NBA' ? x.v.min >= 12 : x.v.snaps >= 12); }), mine = ld.find((x: any) => x.id === id), pctl = mine ? Object.fromEntries((DVP_STATS[l][pg5] ?? []).filter((k) => mine.v[k] != null).map((k) => [k, Math.round((100 * ld.filter((x: any) => (x.v[k] ?? 0) < mine.v[k]).length) / Math.max(1, ld.length - 1))])) : null;
   const lm = up ? lines.get(`${up.id}|${id}`) : undefined;
   const props = up && lm && up.state === 'pre' ? Object.entries(lm).map(([m, ls]) => ({ m, ...priceRow(l, id, opp!, m, ls), d: (() => { const d = dvpCell(l, opp!, posGroup(p), m.split('.').pop()!); return d ? [d.r, d.d] : null; })() })) : [];
   const T = trained(l), projs = opp ? Object.fromEntries(MODELED[l].map((m) => { const q = T.model.project(id, opp, m); return [m, q ? { mean: r1(q.mean), sd: r1(Math.sqrt(q.variance)), min: q.min ? r1(q.min) : null, opp: r3(q.opp), base: r1(q.base) } : null]; }).filter((x) => x[1])) : {};
@@ -243,6 +324,7 @@ export function playerView(id: string) {
   const dRow = opp ? dvp(l, s).find((x) => x.team === opp)?.c[pos] ?? null : null, dRow10 = opp ? dvp(l, s, l === 'NBA' ? 10 : 4).find((x) => x.team === opp)?.c[pos] ?? null : null;
   return {
     player: { ...cardP(id), league: l, jersey: p.jersey, ht: p.ht, age: p.age, exp: p.exp, roster: p.roster, depth: p.depth, inj: p.inj }, season: s, game: up ? gameCard(up) : null, opp, home: up ? up.home === p.team : null,
+    ranks, pctl, peers: ld.length, grades: opp ? Object.fromEntries(MODELED[l].map((m) => [m, grade(l, id, opp, m)]).filter((x) => x[1])) : {}, tonight: up ? { rest: restMap(l).get(`${up.id}|${p.team}`) ?? null, home: up.home === p.team, sp: up.odds?.close?.spread == null ? null : up.home === p.team ? up.odds.close.spread : -up.odds.close.spread } : null,
     mates: mates.map((x) => ({ ...cardP(x.m.id), w: r1(x.w) })), logs, props, projs, alts,
     zones: l === 'NBA' ? { z: agg('z', 12, cur), t: agg('t', 18, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg } : { pz: agg(p.pos === 'QB' ? 'pz' : 'rz', 36, cur), rg: agg('rg', 14, cur), n: cur.length, opp: opp ? zs.def.get(opp) ?? null : null, lg: zs.lg },
     dvp: dRow ? { pos, season: dRow, last: dRow10 } : null, usage: usage(l, p.team).slice(0, 12), similar: opp ? similar(id, opp) : [],
@@ -312,6 +394,7 @@ export const angles = (l: League) => cached(`an:${l}`, () => {
     if (hv && hv.n >= 3) { if (hv.o === hv.n) add('hvo', 'Over, always beat this opponent', 'Cleared in every one of the last 3 or 4 meetings', 'over', p); if (hv.u === hv.n) add('hvu', 'Under, never beat this opponent', 'Stayed under in every one of the last 3 or 4 meetings', 'under', p); }
     if (ln?.l0 != null && ln.line !== ln.l0) add(ln.line > ln.l0 ? 'mvo' : 'mvu', ln.line > ln.l0 ? 'Over after the line rose' : 'Under after the line fell', 'Following the move at the closing number', ln.line > ln.l0 ? 'over' : 'under', p);
     if (l === 'NBA') { const pv = prior.at(-1); if (pv && p.start - pv.g.start < 1.3 * DAY) add('b2b', 'Under on a back-to-back', 'Second night in a row', 'under', p); }
+    if (p.opp >= 1.05) add('mto', 'Over in a soft matchup', 'The defense gives this position 5%+ more than normal', 'over', p); if (p.opp <= 0.95) add('mtu', 'Under in a tough matchup', 'The defense gives this position 5%+ less than normal', 'under', p);
     if (p.mean > p.line * 1.12) add('po', 'Over, our projection 12%+ above', 'Our raw projection against the line', 'over', p); if (p.mean < p.line * 0.88) add('pu', 'Under, our projection 12%+ below', 'Our raw projection against the line', 'under', p);
   }
   return Object.entries(T).map(([k, a]) => ({ k, name: a.name, why: a.why, n: a.n, win: a.w / a.n, roi: a.pr ? a.u / a.pr : null }));

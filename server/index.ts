@@ -3,7 +3,7 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { api } from './api.ts';
-import { board } from './analytics.ts';
+import { trends } from './analytics.ts';
 import { start } from './jobs.ts';
 import { onChange } from './store.ts';
 
@@ -25,5 +25,5 @@ if (prod) {
 app.use((e: Error, _r: express.Request, w: express.Response, _n: express.NextFunction) => { console.error(e); if (!w.headersSent) w.status(500).json({ error: 'Something went wrong on the server' }); });
 // Rebuild the heavy tables as soon as data changes, so no visitor waits for them.
 let warm: NodeJS.Timeout | undefined;
-onChange(() => { clearTimeout(warm); warm = setTimeout(() => { board('NBA'); setImmediate(() => board('NFL')); }, 250); });
+onChange(() => { clearTimeout(warm); warm = setTimeout(() => { trends('NBA'); setImmediate(() => trends('NFL')); }, 250); });
 app.listen(port, (err?: Error) => { if (err) { console.error(err.message); process.exit(1); } console.log(`CourtLine on http://localhost:${port}`); start().catch((e) => { console.error(e); process.exit(1); }); });

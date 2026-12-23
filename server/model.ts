@@ -84,7 +84,7 @@ export class Model {
   }
 }
 
-export interface Pick { gid: string; start: number; pid: string; mk: string; line: number; o: number | null; u: number | null; model: number; mkt: number | null; final: number; mean: number; y: number; side: 'over' | 'under'; edge: number | null; won: boolean | null }
+export interface Pick { gid: string; start: number; pid: string; mk: string; line: number; o: number | null; u: number | null; model: number; mkt: number | null; final: number; mean: number; opp: number; y: number; side: 'over' | 'under'; edge: number | null; won: boolean | null }
 export interface Calib { a: number; b: number; c: number }
 const logit = (p: number) => { const q = Math.min(0.985, Math.max(0.015, p)); return Math.log(q / (1 - q)); };
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
@@ -126,7 +126,7 @@ export const trained = (l: League): Trained => cached(`model:${l}`, () => {
         const final = blend(calib, model, nv?.over ?? null), side = final >= (nv?.over ?? 0.5) ? 'over' : 'under';
         const price = side === 'over' ? c.o : c.u, ps = side === 'over' ? final : 1 - final;
         if (y !== c.line) pend.push({ m: logit(model), k: logit(nv?.over ?? 0.5), y: y > c.line ? 1 : 0 });
-        if (g.season === cur && lastFit) picks.push({ gid: g.id, start: g.start, pid: x.p, mk, line: c.line, o: c.o, u: c.u, model, mkt: nv?.over ?? null, final, mean: pr.mean, y, side, edge: ev(ps, price), won: y === c.line ? null : (y > c.line) === (side === 'over') });
+        if (g.season === cur && lastFit) picks.push({ gid: g.id, start: g.start, pid: x.p, mk, line: c.line, o: c.o, u: c.u, model, mkt: nv?.over ?? null, final, mean: pr.mean, opp: pr.opp, y, side, edge: ev(ps, price), won: y === c.line ? null : (y > c.line) === (side === 'over') });
       }
     }
     tr.push(...pend);
