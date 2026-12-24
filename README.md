@@ -44,6 +44,8 @@ Use any host that runs a Docker container with a **persistent disk**, such as Re
 
 On a plain Ubuntu server, such as Oracle Cloud's free one, copy this folder there and run `sudo SITE=name.duckdns.org DUCK_TOKEN=your-token bash deploy/install.sh`. It sets up Node, https, automatic restarts and a daily backup on the same disk. Run it again from a newer copy to update. Leave out `DUCK_TOKEN` if the address is not from DuckDNS. Ports 80 and 443 must be open in the host's own firewall page too.
 
+**On Google AI Studio** the disk is wiped at every restart, so accounts and bets need an online database. Make a free one at [turso.tech](https://turso.tech), then add its address and token as the secrets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Every change to an account, bet, help message or setting is copied there and loaded back at each start. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` too, because there is no command line on the published site. Only the published site uses the database. The preview keeps its own throwaway accounts.
+
 Run one copy only. The data lives in one SQLite file, and one process keeps it fresh.
 
 ## The one rule

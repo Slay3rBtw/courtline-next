@@ -1,8 +1,8 @@
 /** The admin area: who uses the site, what they open, the help inbox, and the controls. Counting starts with the version that added it. */
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { randomBytes } from 'node:crypto';
-import { busy, cookies, dayOf, device, dropUser, hashPw, https, linkOf, miss, setSite, site, userOf, visitor, type User } from './auth.ts';
-import { db, tx } from './db.ts';
+import { busy, cookies, dayOf, device, dropUser, hashPw, https, linkOf, miss, sameSite, setSite, site, userOf, visitor, type User } from './auth.ts';
+import { db, newId, tx } from './db.ts';
 import { health } from './http.ts';
 import { jobs, runNow } from './jobs.ts';
 import { doneUrl, keysOf, PROVIDERS, ready, setKeys, type Keys } from './oauth.ts';
@@ -64,21 +64,21 @@ people.post('/help', json('5mb'), (r, w) => {
   if (busy(k, 10) || busy(ip, 30)) return no(w, 429, 'That is a lot of messages. Wait 15 minutes and try again');
   if (b.shot) { shot = Buffer.from(String(b.shot).replace(/^data:[^,]*,/, ''), 'base64'); if (!pictureType(shot) || shot.length > 3.5e6) return no(w, 400, 'The picture has to be a PNG, JPEG or WebP under 3 MB', 'shot'); }
   miss(k); miss(ip);
-  const id = Number(db.prepare(`INSERT INTO help(${c},kind,page,ver,dev,shot,status,created,updated) VALUES(?,?,?,?,?,?,'new',?,?)`).run(v, kind, text(b.page, 300), text(b.ver, 20), device(r), shot, now, now).lastInsertRowid);
-  db.prepare('INSERT INTO helpmsg(help,admin,msg,ts) VALUES(?,0,?,?)').run(id, msg, now); count('help'); w.json({ id });
+  const id = Number(db.prepare(`INSERT INTO help(id,${c},kind,page,ver,dev,shot,status,created,updated) VALUES(?,?,?,?,?,?,?,'new',?,?)`).run(newId(), v, kind, text(b.page, 300), text(b.ver, 20), device(r), shot, now, now).lastInsertRowid);
+  db.prepare('INSERT INTO helpmsg(id,help,admin,msg,ts) VALUES(?,?,0,?,?)').run(newId(), id, msg, now); count('help'); w.json({ id });
 });
 people.post('/help/read', (r, w) => { const [c, v] = owner(r, w); db.prepare(`UPDATE help SET unread=0 WHERE ${c}=?`).run(v); w.json({ ok: true }); });
 people.post('/help/:id/reply', json(), (r, w) => {
   const [c, v] = owner(r, w), id = Number(r.params.id), msg = text(r.body?.msg, 4000), k = `h${c}${v}`; if (!msg) return no(w, 400, 'Write a few words first'); if (busy(k, 10)) return no(w, 429, 'That is a lot of messages. Wait 15 minutes and try again');
   if (!db.prepare(`SELECT 1 FROM help WHERE id=? AND ${c}=?`).get(id, v)) return no(w, 404, 'Not found');
-  miss(k); db.prepare('INSERT INTO helpmsg(help,admin,msg,ts) VALUES(?,0,?,?)').run(id, msg, Date.now()); db.prepare("UPDATE help SET status='new',updated=? WHERE id=?").run(Date.now(), id); w.json({ ok: true });
+  miss(k); db.prepare('INSERT INTO helpmsg(id,help,admin,msg,ts) VALUES(?,?,0,?,?)').run(newId(), id, msg, Date.now()); db.prepare("UPDATE help SET status='new',updated=? WHERE id=?").run(Date.now(), id); w.json({ ok: true });
 });
 
 /* ---------- admins only ---------- */
 export const admin = express.Router();
 /* Everyone else gets the same answer as for a page that does not exist. */
-admin.use((r, w, n) => { w.setHeader('Cache-Control', 'no-store'); const u = userOf(r); if (u?.role !== 'admin') return no(w, 404, 'Not found'); (r as any).user = u; n(); });
-const log = (r: Request, what: string) => db.prepare('INSERT INTO adminlog(ts,who,what) VALUES(?,?,?)').run(Date.now(), ((r as any).user as User).email, what);
+admin.use((r, w, n) => { w.setHeader('Cache-Control', 'no-store'); if (!sameSite(r)) return no(w, 403, 'Cross-origin request blocked'); const u = userOf(r); if (u?.role !== 'admin') return no(w, 404, 'Not found'); (r as any).user = u; n(); });
+const log = (r: Request, what: string) => db.prepare('INSERT INTO adminlog(id,ts,who,what) VALUES(?,?,?,?)').run(newId(), Date.now(), ((r as any).user as User).email, what);
 const one = (q: string, ...a: any[]) => (db.prepare(q).get(...a) as { n: number | null } | undefined)?.n ?? 0;
 admin.get('/summary', (_r, w) => {
   flush(); const now = Date.now(), today = dayOf(), days = Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - 29 + i); return dayOf(+d); }), k = (d: string, x: string) => one('SELECT n FROM uses WHERE day=? AND k=?', d, x);
@@ -117,7 +117,7 @@ admin.get('/shot/:id', (r, w) => { const x = db.prepare('SELECT shot FROM help W
 admin.post('/inbox/:id', json(), (r, w) => {
   const id = Number(r.params.id), msg = text(r.body?.msg, 4000), st = r.body?.status == null ? null : String(r.body.status), x = db.prepare('SELECT status FROM help WHERE id=?').get(id) as { status: string } | undefined; if (!x) return no(w, 404, 'Not found'); if (st && !STATES.has(st)) return no(w, 400, 'Unknown status');
   if (r.body?.remove === true) { db.prepare('DELETE FROM helpmsg WHERE help=?').run(id); db.prepare('DELETE FROM help WHERE id=?').run(id); log(r, `Deleted help message ${id}`); return void w.json({ ok: true }); }
-  if (msg) db.prepare('INSERT INTO helpmsg(help,admin,msg,ts) VALUES(?,1,?,?)').run(id, msg, Date.now());
+  if (msg) db.prepare('INSERT INTO helpmsg(id,help,admin,msg,ts) VALUES(?,?,1,?,?)').run(newId(), id, msg, Date.now());
   db.prepare('UPDATE help SET status=?,updated=?,unread=CASE WHEN ? THEN 1 ELSE unread END WHERE id=?').run(st ?? (msg && x.status === 'new' ? 'progress' : x.status), Date.now(), msg ? 1 : 0, id); w.json({ ok: true });
 });
 admin.get('/controls', (r, w) => { w.json({ site, https: https(r), via: Object.entries(PROVIDERS).map(([p, x]) => { const k = keysOf(p); return { p, name: x.name, need: x.need, on: ready(p), url: doneUrl(r, p), id: k?.id ?? '', team: k?.team ?? '', kid: k?.kid ?? '', secret: !!(k?.secret || k?.key) }; }), jobs: Object.keys(jobs), log: db.prepare('SELECT ts,who,what FROM adminlog ORDER BY id DESC LIMIT 60').all() }); });

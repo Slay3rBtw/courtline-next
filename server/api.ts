@@ -4,6 +4,7 @@ import type { League } from '../shared/markets.ts';
 import * as A from './analytics.ts';
 import { admin, counter, enter, people } from './admin.ts';
 import { access, auth, guard } from './auth.ts';
+import { cloud } from './cloud.ts';
 import { oauth } from './oauth.ts';
 import { db, kvGet } from './db.ts';
 import * as X from './deep.ts';
@@ -99,7 +100,7 @@ api.get('/status', (_r, w) => {
     pg: q('SELECT count(*) n FROM pg')[0].n, shots: q('SELECT sum(json_array_length(d)) n FROM shots')[0].n, lines: q('SELECT book,count(*) n,max(ts) ts FROM lines GROUP BY 1'), hist: q('SELECT count(*) n FROM hist')[0].n,
     noSplit: q("SELECT league,count(*) n,sum(json_extract(s,'$.q') IS NULL) miss FROM pg JOIN games g ON g.id=game WHERE json_extract(s,'$.dnp') IS NULL GROUP BY 1"),
   }));
-  w.json({ ...c, version, now: Date.now(), loading, jobs, health, unmatched: { NBA: kvGet('unmatched:NBA') ?? [], NFL: kvGet('unmatched:NFL') ?? [] }, live: [...live.keys()] });
+  w.json({ accounts: cloud.on ? { online: true, last: cloud.last, waiting: cloud.waiting(), ok: !cloud.error } : { online: false }, ...c, version, now: Date.now(), loading, jobs, health, unmatched: { NBA: kvGet('unmatched:NBA') ?? [], NFL: kvGet('unmatched:NFL') ?? [] }, live: [...live.keys()] });
 });
 api.get('/flow/:id', send(url, (r) => { const g = games.get(String(r.params.id)); return g ? { game: A.gameCard(g), flow: X.flowOf(g.id) } : null; }));
 api.get('/more/:id', send(url, (r) => X.more(String(r.params.id))));
