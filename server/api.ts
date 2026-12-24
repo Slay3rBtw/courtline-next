@@ -49,7 +49,17 @@ api.get('/slate/:league', send(url, (r) => {
   const key = (g: Game) => (l === 'NBA' ? etDay(g.start) : g.stype === 3 ? `P${g.week}` : `W${g.week}`);
   const days = cached(`days:${l}`, () => { const m = new Map<string, { k: string; n: number; t: number; stype: number }>(); for (const g of all) { const k = key(g), x = m.get(k); if (x) { x.n++; x.t = Math.min(x.t, g.start); } else m.set(k, { k, n: 1, t: g.start, stype: g.stype }); } return [...m.values()].sort((a, b) => a.t - b.t); });
   const next = all.find((g) => g.state !== 'post' && g.start > Date.now() - 8 * 3600e3), cur = String(r.query.d ?? '') || (next ? key(next) : days.at(-1)?.k ?? '');
-  return { days, day: cur, now: next ? key(next) : null, games: all.filter((g) => key(g) === cur).map((g) => ({ ...A.gameCard(g), proj: g.state !== 'post' ? projectGame(g) : null, res: g.state === 'post' ? A.betResult(g, true) : null, now: glance(g) })) };
+  const dayGames = all.filter((g) => key(g) === cur);
+  const openIds = dayGames.filter((g) => g.state !== 'post').map((g) => g.id);
+  const ladBy = new Map<string, { b: string; ts: number; j: any }[]>();
+  if (openIds.length) {
+    const ph = openIds.map(() => '?').join(',');
+    for (const x of db.prepare(`SELECT game,book b,j,ts FROM gl WHERE game IN (${ph}) ORDER BY book`).all(...openIds) as any[]) {
+      const a = ladBy.get(x.game) ?? ladBy.set(x.game, []).get(x.game)!;
+      a.push({ b: x.b, ts: x.ts, j: JSON.parse(x.j) });
+    }
+  }
+  return { days, day: cur, now: next ? key(next) : null, games: dayGames.map((g) => ({ ...A.gameCard(g), proj: g.state !== 'post' ? projectGame(g) : null, res: g.state === 'post' ? A.betResult(g, true) : null, now: glance(g), lad: ladBy.get(g.id) ?? [] })) };
 }));
 api.get('/game/:id', send(url, (r) => {
   const g = games.get(String(r.params.id)); if (!g) return null;
@@ -59,14 +69,14 @@ api.get('/game/:id', send(url, (r) => {
   const b = g.state === 'pre' ? A.board(l) : null;
   const propsClose: any[] = []; if (g.state === 'post') for (const x of byGame.get(g.id) ?? []) { const m = lines.get(`${g.id}|${x.p}`); if (m) for (const k of Object.keys(m)) { const c = closing(g.id, x.p, k)!; propsClose.push([x.p, k, c.line, c.o, c.u, c.l0]); } }
   // Every spread and total the books hang on this game, and both teams' results this season to hold a line against.
-  const lad = g.state === 'pre' ? (db.prepare('SELECT book b,j,ts FROM gl WHERE game=? ORDER BY book').all(g.id) as any[]).map((x) => ({ b: x.b, ts: x.ts, j: JSON.parse(x.j) })) : [];
-  const past = (t: string) => (g.state !== 'pre' ? [] : A.teamForm(l, t, 120, g.start).filter((x) => { const y = games.get(x.id)!; return y.season === g.season && y.stype !== 1; }).map((x) => [x.pf, x.pa, Number(x.home)]));
+  const lad = g.state !== 'post' ? (db.prepare('SELECT book b,j,ts FROM gl WHERE game=? ORDER BY book').all(g.id) as any[]).map((x) => ({ b: x.b, ts: x.ts, j: JSON.parse(x.j) })) : [];
+  const past = (t: string) => (g.state === 'post' ? [] : A.teamForm(l, t, 120, g.start).filter((x) => { const y = games.get(x.id)!; return y.season === g.season && y.stype !== 1; }).map((x) => [x.pf, x.pa, Number(x.home)]));
   return { lad, past: { home: past(g.home), away: past(g.away) }, game: { ...A.gameCard(g), refs: g.j.refs ?? [], att: g.j.att ?? null, tm: g.j.tm ?? null }, cols: tt.cols, home: side(g.home), away: side(g.away), lgZone: z.lg, h2h: h2h.sort((a, b2) => b2.start - a.start).slice(0, 8), proj: projectGame(g), res: g.state === 'post' ? A.betResult(g, true) : null, box: box(g), props: b ? { rows: b.rows.filter((x) => x.g === g.id), players: Object.fromEntries(Object.entries(b.players).filter(([, p]) => p.team === g.home || p.team === g.away)) } : null, close: propsClose, now: g.state === 'in' ? live.get(g.id)?.now ?? null : g.state === 'post' ? { cmp: afterCmp(g), flow: X.flowOf(g.id), plays: [], left: 0, z: zonesOf(g) } : null, play: g.state === 'in' || g.state === 'post' ? inPlay(g.id, l === 'NBA' ? [...PLAYED.NBA, 'stl', 'blk'] : undefined) : [] };
 }));
 /** Props of the games on now and just finished, next to where each player stands. */
 api.get('/play/:league', send(url, (r) => tonight(lg(r))));
 /** Without an account the board stops after three props, one player each. */
-const firstThree = (l: League) => { const b = A.board(l), seen = new Set<string>(), rows = [...b.rows].filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.gr).sort((x, y) => y.line - x.line).filter((x) => !seen.has(x.g) && seen.add(x.g)).slice(0, 3); return { ...b, rows, players: Object.fromEntries(rows.map((x) => [x.p, b.players[x.p]])), locked: b.rows.length - rows.length }; };
+const firstThree = (l: League) => { const b = A.board(l), seen = new Set<string>(), rows = [...b.rows].filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.gr).sort((x, y) => y.books.length - x.books.length || y.line - x.line).filter((x) => !seen.has(x.g) && seen.add(x.g)).slice(0, 3); return { ...b, rows, players: Object.fromEntries(rows.map((x) => [x.p, b.players[x.p]])), locked: b.rows.length - rows.length }; };
 api.get('/board/:league', send(url, (r) => ((r as any).trim ? firstThree(lg(r)) : A.board(lg(r)))));
 api.get('/player/:id', send(url, (r) => { const v = A.playerView(String(r.params.id)); if (!v) return null; const lv = v.game?.state === 'in' ? live.get(v.game.id)?.rows.find((x) => x.player === r.params.id)?.s ?? null : null; return { ...v, live: lv ? slim(lv) : null }; }));
 api.get('/allow/:league/:team', send(url, (r) => allow(lg(r), String(r.params.team).toUpperCase())));
@@ -91,7 +101,7 @@ api.get('/upcoming/:league', send((r) => `${url(r)}-${Math.floor(Date.now() / 6e
 /** The front page: one real prop for each of a few games, and how much data sits behind the site. */
 api.get('/home', send(() => 'home', () => {
   const n = cached('home:n', () => ({ games: (db.prepare("SELECT count(*) n FROM games WHERE state='post'").get() as any).n, lines: (db.prepare('SELECT count(*) n FROM pg').get() as any).n, shots: (db.prepare('SELECT sum(json_array_length(d)) n FROM shots').get() as any).n }));
-  const pick = (l: League) => { const b = A.board(l), g0 = new Set<string>(), c = b.rows.filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.vals.length >= 8 && x.books.length > 1).sort((x, y) => y.line - x.line).filter((x) => !g0.has(x.g) && g0.add(x.g)).slice(0, 4); return c.map((x) => ({ r: x, p: b.players[x.p], g: b.games.find((g) => g.id === x.g) })); };
+  const pick = (l: League) => { const b = A.board(l), ok = b.rows.filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.vals.length >= 8).sort((a, z) => Number(z.books.length > 1) - Number(a.books.length > 1) || z.line - a.line), g0 = new Set<string>(), c = ok.filter((x) => !g0.has(x.g) && g0.add(x.g)).slice(0, 4); return c.map((x) => ({ r: x, p: b.players[x.p], g: b.games.find((g) => g.id === x.g) })); };
   const NBA = pick('NBA'), NFL = pick('NFL'), star = NBA[0]?.r.p, sh = star ? A.playerShots(star, season('NBA')) : null;
   return { n: { ...n, props: A.board('NBA').rows.length + A.board('NFL').rows.length, books: new Set([...A.board('NBA').rows, ...A.board('NFL').rows].flatMap((x) => x.books.map((y: any) => y.b))).size }, NBA, NFL, shots: sh?.length ? { list: sh, lg: A.zoneTable('NBA', season('NBA')).lg.z, player: A.cardP(star!) } : null };
 }));

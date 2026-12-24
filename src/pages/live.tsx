@@ -1,10 +1,10 @@
 /** The live and finished game views: who is on court, how the score moved, both teams side by side, and props against their lines. */
 import { ArrowUp, Check, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { marketName, type League } from '../../shared/markets.ts';
-import { standing } from '../../shared/grade.ts';
+import { market, marketName, type League } from '../../shared/markets.ts';
+import { standing, type Leg } from '../../shared/grade.ts';
 import { quarters } from '../../shared/quarters.ts';
-import { num, pct, sgn, spread, team, useApi, useQuery } from '../lib.ts';
+import { legKey, num, pct, sgn, slip, spread, team, toggleLeg, ui, useApi, useQuery } from '../lib.ts';
 import { A, Chip, Empty, Face, Fail, Load, Logo, pLink, Seg, Switch } from '../ui.tsx';
 import { ZoneCourt, ZoneKey } from '../court.tsx';
 import { apart, GameFlow, Mix, vis } from '../viz.tsx';
@@ -76,7 +76,13 @@ export function Overview({ d, l }: { d: any; l: League }) {
 
 /** Props of one or more games next to where each player stands. */
 export function PropsNow({ rows, players, l, games, max, teams, two }: { rows: any[]; players: Record<string, any>; l: League; games: Record<string, any>; max?: number; teams?: boolean; two?: boolean }) {
-  return <div className={`pnw ${two ? 'pn2' : ''}`}>{rows.slice(0, max).map((r) => { const p = players[r.p], g = games[r.g], on = g.state === 'in', s = standing(r.v, r.line, on), need = r.line - r.v, tone = s === 'over' ? 'ok' : s === 'under' ? 'no' : ''; return <A key={r.g + r.p + r.m} to={pLink(r.p, r.m, `line=${r.line}`)}><Face id={r.p} name={p?.name ?? ''} s={36} /><span className="nmz"><b className="el">{p?.name}</b><span className="xs dim el">{teams !== false && `${p?.team} · `}{on ? g.detail : 'Final'}</span></span><span className="mk2"><span className="row sp"><span className="sm mut">{marketName(l, r.m, true)}</span><span className="nw"><b className="hd">{num(r.v)}</b><span className="dim sm"> / {r.line}</span></span></span><Track v={r.v} line={r.line} e={on ? r.e : null} tone={tone} /></span><span className="stz">{s === 'over' ? <><Mark s={on ? 'hit' : 'win'} sm /><b className="good">Over</b></> : s === 'under' ? <><Mark s="loss" sm /><b className="bad">Under</b></> : s === 'push' ? <b className="mut">Push</b> : <span className="xs mut nw">{num(Math.ceil(need))} more{r.e != null && <><br /><span className="dim">heading for {num(r.e)}</span></>}</span>}</span></A>; })}</div>;
+  const S = slip.use();
+  const qBtn = (r: any, p: any, g: any, side: 'over' | 'under') => {
+    const leg: Leg = { kind: 'prop', g: r.g ?? g.id, league: l, p: r.p, m: r.m, side, line: r.line, odds: side === 'over' ? r.o ?? null : r.u ?? null, book: null, label: p?.name ?? '', sub: market(l, r.m)?.binary || r.m === 'atd' ? `${marketName(l, r.m)}${side === 'under' ? ', no' : ''}` : `${side === 'over' ? 'Over' : 'Under'} ${r.line} ${marketName(l, r.m)}`, start: g.start };
+    const hit = S.some((x) => legKey(x) === legKey(leg));
+    return <button type="button" className="pr pnq" aria-pressed={hit} aria-label={`${hit ? 'Remove' : 'Add'} ${leg.label} ${leg.sub}`} title={`${side === 'over' ? 'Over' : 'Under'} ${r.line}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleLeg(leg); if (!hit && innerWidth > 1500) ui.set({ open: true }); }}>{side === 'over' ? 'O' : 'U'}</button>;
+  };
+  return <div className={`pnw ${two ? 'pn2' : ''}`}>{rows.slice(0, max).map((r) => { const p = players[r.p], g = games[r.g], on = g.state === 'in', s = standing(r.v, r.line, on), need = r.line - r.v, tone = s === 'over' ? 'ok' : s === 'under' ? 'no' : ''; return <A key={r.g + r.p + r.m} to={pLink(r.p, r.m, `line=${r.line}`)}><Face id={r.p} name={p?.name ?? ''} s={36} /><span className="nmz"><b className="el">{p?.name}</b><span className="xs dim el">{teams !== false && `${p?.team} · `}{on ? g.detail : 'Final'}</span></span><span className="mk2"><span className="row sp"><span className="sm mut">{marketName(l, r.m, true)}</span><span className="nw"><b className="hd">{num(r.v)}</b><span className="dim sm"> / {r.line}</span></span></span><Track v={r.v} line={r.line} e={on ? r.e : null} tone={tone} /></span><span className="stz">{on && <span className="row pna">{qBtn(r, p, g, 'over')}{qBtn(r, p, g, 'under')}</span>}{s === 'over' ? <><Mark s={on ? 'hit' : 'win'} sm /><b className="good">Over</b></> : s === 'under' ? <><Mark s="loss" sm /><b className="bad">Under</b></> : s === 'push' ? <b className="mut">Push</b> : <span className="xs mut nw">{num(Math.ceil(need))} more{r.e != null && <><br /><span className="dim">heading for {num(r.e)}</span></>}</span>}</span></A>; })}</div>;
 }
 /** Interesting first: just over, about to go over, or heading well past the line. */
 export const byHeat = (on: boolean) => (a: any, b: any) => { const k = (r: any) => { if (!on) return Math.abs(r.v - r.line) / Math.sqrt(r.line + 1); const over = r.v > r.line; return over ? 0.5 + 0.3 / (1 + (r.v - r.line)) : r.e == null ? r.v / (r.line + 1) - 0.6 : 1 - Math.abs(r.e - r.line) / Math.sqrt(r.line + 1) - (r.line - r.v) / (r.line + 3) * 0.5; }; return k(b) - k(a); };
@@ -90,7 +96,7 @@ export function PropsTab({ d, l }: { d: any; l: League }) {
   const a = all.filter((r) => (!m || r.m === m) && (!t || pl[r.p]?.team === t)), st = (r: any) => standing(r.v, r.line, on), n = { hit: a.filter((r) => st(r) === 'over').length, not: a.filter((r) => st(r) === 'under').length, open: a.filter((r) => !st(r)).length }, list = a.filter((r) => s === 'all' || (s === 'hit' ? st(r) === 'over' : s === 'open' ? !st(r) : st(r) === 'under')).sort(byHeat(on));
   if (!all.length) return <Empty t="No lines were kept for this game" />;
   return <><div className="pad row wrap" style={{ gap: '10px 14px', paddingBottom: 8 }}><Seg label="Show" v={s} on={setS} o={[['all', `All ${a.length}`], ['hit', `Over ${n.hit}`], ...(on ? [['open', `In play ${n.open}`] as const] : [['not', `Under ${n.not}`] as const])]} /><Seg label="Team" v={t} on={setT} o={[['', 'Both'], [g.away, g.away], [g.home, g.home]]} /><div className="chips"><Chip on={!m} onClick={() => setM('')}>All</Chip>{ms.map((x) => <Chip key={x} on={m === x} onClick={() => setM(x)}>{marketName(l, x, true)}</Chip>)}</div></div>
-    {list.length ? <PropsNow rows={list} players={pl} l={l} games={{ [g.id]: g }} two /> : <Empty t="Nothing here with these choices" />}<div className="src">{on ? `Lines are the last ones before the game. "Heading for" is our estimate: so far, plus the player's usual rate over the ${l === 'NBA' ? 'minutes they usually still play' : 'part of the game that is left'}.` : 'Lines are the closing ones. The box score decides.'}</div></>;
+    {list.length ? <PropsNow rows={list} players={pl} l={l} games={{ [g.id]: g }} two /> : <Empty t="Nothing here with these choices" />}<div className="src">{on ? `Tap O/U to add a prop to your slip, or tap a player to set any custom line and price. Lines are the last ones before the game. "Heading for" is our estimate: so far, plus the player's usual rate over the ${l === 'NBA' ? 'minutes they usually still play' : 'part of the game that is left'}.` : 'Lines are the closing ones. The box score decides.'}</div></>;
 }
 
 /* ---------- box score ---------- */

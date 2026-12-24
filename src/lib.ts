@@ -62,6 +62,7 @@ export const pins = store<string[]>('cl.pins', []);
 export const ui = store<{ open: boolean }>('cl.ui', { open: false });
 export const legKey = (l: Leg) => [l.g, l.kind, l.p ?? l.team ?? '', l.m ?? '', l.side, l.line].join('|');
 export const toggleLeg = (l: Leg) => slip.set((s) => (s.some((x) => legKey(x) === legKey(l)) ? s.filter((x) => legKey(x) !== legKey(l)) : [...s.filter((x) => !(x.g === l.g && x.kind === l.kind && x.p === l.p && x.m === l.m && x.team === l.team && x.line === l.line)), l].slice(-15)));
+export const putLeg = (l: Leg) => slip.set((s) => [...s.filter((x) => !(x.g === l.g && x.kind === l.kind && x.p === l.p && x.m === l.m && x.team === l.team && x.line === l.line)), l].slice(-15));
 
 /* ---------- account ---------- */
 export interface User { id: number; name: string; email: string; /** Can open the admin area. */ admin: boolean; /** Has a password, not only Google or Apple. */ pw: boolean; via: string[] }
@@ -139,7 +140,7 @@ export const pct = (x: number | null | undefined, d = 0) => (x == null || !Numbe
 export const sgn = (x: number | null | undefined, d = 1) => { if (x == null) return '–'; const t = Math.abs(x).toFixed(d); return `${Number(t) === 0 ? '' : x > 0 ? '+' : '−'}${t}`; };
 export const spct = (x: number | null | undefined, d = 1) => (x == null ? '–' : `${sgn(Number((100 * x).toFixed(d)) || 0, d)}%`);
 export const num = (x: number | null | undefined, d = 1) => (x == null ? '–' : (Number.isInteger(x) ? String(x) : x.toFixed(d)).replace('-', '−'));
-export const spread = (x: number | null | undefined) => (x == null ? '–' : x === 0 ? 'PK' : sgn(x, Number.isInteger(x) ? 0 : 1));
+export const spread = (x: number | null | undefined) => (x == null ? '–' : x === 0 ? 'PK' : sgn(x, Number.isInteger(x) ? 0 : Math.abs(x * 10 - Math.round(x * 10)) < 1e-9 ? 1 : 2));
 /** A plain amount in the chosen currency. */
 export const cash = (v: number | null | undefined, plus = false) => { if (v == null) return '–'; const { cur } = settings.get(), a = Math.abs(v); return `${v < 0 ? '−' : plus && v > 0 ? '+' : ''}${cur}${a.toLocaleString(cur === '₹' ? 'en-IN' : undefined, { maximumFractionDigits: a < 100 && !Number.isInteger(a) ? 2 : 0, minimumFractionDigits: a < 100 && !Number.isInteger(a) ? 2 : 0 })}`; };
 /** What a bet staked, in money. */

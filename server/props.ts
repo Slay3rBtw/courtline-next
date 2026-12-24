@@ -1,6 +1,6 @@
-/** Player prop prices from three books. Every row keeps the book it came from. */
+/** Player prop prices from four sources. Every row keeps the source it came from. */
 import type { League } from '../shared/markets.ts';
-import { parseAmerican } from '../shared/odds.ts';
+import { parseAmerican, toAmerican } from '../shared/odds.ts';
 import type { GameLadders } from '../shared/gameline.ts';
 import { sane, type Rung } from '../shared/quote.ts';
 import { getJson, NotFound, pool } from './http.ts';
@@ -111,7 +111,7 @@ export function marketFromLabel(l: League, raw: string): string | null {
 
 type Raw = { name: string; market: string; line: number; side: 'o' | 'u'; price: number; mile: boolean };
 /** Groups raw over/under selections into one main line plus alternates. */
-export function assemble(raws: Raw[], resolve: (name: string) => string | null): BookResult & { unmatched: string[] } {
+export function assemble(raws: Raw[], resolve: (name: string) => string | null, opts?: { allowOneSided?: boolean }): BookResult & { unmatched: string[] } {
   const g = new Map<string, Map<number, { o: number | null; u: number | null; mile: boolean }>>();
   const unmatched = new Set<string>();
   for (const r of raws) {
@@ -126,8 +126,10 @@ export function assemble(raws: Raw[], resolve: (name: string) => string | null):
   const quotes: Quote[] = [], alts: BookResult['alts'] = new Map();
   for (const [k, m] of g) {
     const [player, market] = k.split('|');
-    let best: [number, any] | null = null, bal = Infinity;
-    for (const [line, c] of m) {
+    const ov = sane([...m].map(([line, c]) => [line, c.o, c.u] as Rung));
+    const ok = new Map(ov.map((r) => [r[0], { o: r[1], u: r[2] ?? null }]));
+    let best: [number, { o: number | null; u: number | null }] | null = null, bal = Infinity;
+    for (const [line, c] of ok) {
       if (c.o == null || c.u == null) continue;
       const po = c.o > 0 ? 100 / (c.o + 100) : -c.o / (100 - c.o), pu = c.u > 0 ? 100 / (c.u + 100) : -c.u / (100 - c.u);
       const b = Math.abs(po - pu);
@@ -135,7 +137,17 @@ export function assemble(raws: Raw[], resolve: (name: string) => string | null):
     }
     if (best) quotes.push({ player, market, line: best[0], o: best[1].o, u: best[1].u });
     else if (['dd', 'td', 'atd'].includes(market) && m.get(0.5)?.o != null) quotes.push({ player, market, line: 0.5, o: m.get(0.5)!.o, u: null });
-    const ov = sane([...m].map(([line, c]) => [line, c.o, c.u] as Rung));
+    else if (opts?.allowOneSided) {
+      let one: [number, { o: number | null; u: number | null }] | null = null, dist = Infinity;
+      for (const [line, c] of ok) {
+        if (c.o == null) continue;
+        const po = c.o > 0 ? 100 / (c.o + 100) : -c.o / (100 - c.o);
+        if (po < 0.2 || po > 0.8) continue;
+        const d = Math.abs(po - 0.5);
+        if (d < dist) { dist = d; one = [line, c]; }
+      }
+      if (one) quotes.push({ player, market, line: one[0], o: one[1].o, u: null });
+    }
     if (ov.length > 1) { const a = alts.get(player) ?? alts.set(player, {}).get(player)!; a[market] = ov; }
   }
   return { quotes, alts, unmatched: [...unmatched] };
@@ -253,6 +265,114 @@ export async function bovadaProps(l: League, link: string, resolve: (n: string) 
     }
   }
   return { ...assemble(raws, resolve), game: bovadaGame(d?.[0]?.events?.[0]?.displayGroups ?? [], home, away) };
+}
+
+const PM_SERIES: Record<League, string> = { NBA: '10345', NFL: '12185' };
+const PM_MKT: Record<League, Record<string, string>> = {
+  NBA: { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'tpm', steals: 'stl', blocks: 'blk' },
+  NFL: {
+    passing_yards: 'passYds', passing_touchdowns: 'passTd', passing_completions: 'cmp',
+    passing_interceptions: 'int', passing_attempts: 'passAtt',
+    rushing_yards: 'rushYds', rushing_attempts: 'rushAtt',
+    receiving_yards: 'recYds', receptions: 'rec',
+    anytime_touchdowns: 'atd', longest_reception: 'longRec', longest_rush: 'longRush',
+  },
+};
+const parseJsonList = (x: unknown): string[] => {
+  if (Array.isArray(x)) return x.map(String);
+  if (typeof x !== 'string') return [];
+  try { const a = JSON.parse(x); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
+};
+/** Executable ask prices for both outcomes on Polymarket: outcome[0] at bestAsk, outcome[1] at 1 - bestBid. */
+export function polyPrices(m: any, maxSpread = 0.15): [number, number] | null {
+  if (!m?.active || m.closed || m.acceptingOrders === false) return null;
+  const bid = num(m.bestBid), ask = num(m.bestAsk);
+  if (bid == null || ask == null || !(bid > 0 && ask < 1 && ask > bid)) return null;
+  if (ask - bid > maxSpread) return null;
+  const p0 = ask, p1 = 1 - bid;
+  if (p0 < 0.02 || p0 > 0.98 || p1 < 0.02 || p1 > 0.98) return null;
+  const a0 = toAmerican(1 / p0), a1 = toAmerican(1 / p1);
+  return a0 != null && a1 != null ? [a0, a1] : null;
+}
+/** Polymarket player-prop prices: keeps both sides on tight books, or only the real executable bestAsk when the bid is a thin stub. */
+export function polyPropPrices(m: any, maxSpread = 0.15): [number | null, number | null] | null {
+  const bid = num(m?.bestBid), ask = num(m?.bestAsk);
+  const two = bid != null && ask != null && bid >= 0.06 && ask <= 0.95 && bid >= ask * 0.5 ? polyPrices(m, maxSpread) : null;
+  if (two) return two;
+  if (!m?.active || m.closed || m.acceptingOrders === false) return null;
+  if (ask == null || ask < 0.03 || ask >= 0.95) return null;
+  if (bid != null && bid <= 0.05 && ask >= 0.85) return null;
+  const a0 = toAmerican(1 / ask);
+  return a0 != null ? [a0, null] : null;
+}
+/** Full-game Polymarket spreads, totals and team totals. Half/quarter markets use different sportsMarketType keys. */
+export function polymarketGame(markets: any[], home: string, away: string): GameLadders {
+  const L = ladders();
+  for (const m of markets) {
+    const t = String(m.sportsMarketType ?? '');
+    if (t !== 'spreads' && t !== 'totals' && t !== 'team_totals') continue;
+    const pr = polyPrices(m, 0.15), outs = parseJsonList(m.outcomes);
+    if (!pr || outs.length !== 2) continue;
+    if (t === 'spreads') {
+      const sm = /^Spread:\s*(.+?)\s*\(([+-]?\d+(?:\.\d+)?)\)$/i.exec(String(m.question ?? ''));
+      if (!sm) continue;
+      const teamName = sm[1].trim(), sp = Number(sm[2]);
+      const i0: 0 | 1 | -1 = named(outs[0], teamName) ? 0 : named(outs[1], teamName) ? 1 : -1;
+      if (i0 < 0 || !Number.isFinite(sp)) continue;
+      const tp = i0 === 0 ? pr[0] : pr[1], op = i0 === 0 ? pr[1] : pr[0];
+      if (named(teamName, home)) { L.put('margin', -sp || 0, 1, tp); L.put('margin', -sp || 0, 2, op); }
+      else if (named(teamName, away)) { L.put('margin', sp || 0, 1, op); L.put('margin', sp || 0, 2, tp); }
+    } else {
+      const x = num(m.line); if (x == null) continue;
+      const io = outs.findIndex((o) => /^over$/i.test(o)), iu = outs.findIndex((o) => /^under$/i.test(o));
+      if (io < 0 || iu < 0) continue;
+      if (t === 'totals') { L.put('total', x, 1, pr[io]); L.put('total', x, 2, pr[iu]); }
+      else {
+        const tm = /^(.+?)\s+Team Total:/i.exec(String(m.question ?? ''));
+        const k = tm ? (named(tm[1], home) ? 'home' : named(tm[1], away) ? 'away' : null) : null;
+        if (k) { L.put(k, x, 1, pr[io]); L.put(k, x, 2, pr[iu]); }
+      }
+    }
+  }
+  return L.out();
+}
+export function parsePolymarketProps(l: League, markets: any[], resolve: (n: string) => string | null, home: string, away: string) {
+  const raws: Raw[] = [];
+  for (const m of markets) {
+    const market = PM_MKT[l][String(m.sportsMarketType ?? '')];
+    if (!market) continue;
+    const pr = polyPropPrices(m, 0.15), outs = parseJsonList(m.outcomes);
+    const qm = /^([^:]+):\s*(.+)$/.exec(String(m.question ?? ''));
+    if (!pr || outs.length !== 2 || !qm) continue;
+    const name = qm[1].trim();
+    if (market === 'atd') {
+      const iy = outs.findIndex((o) => /^(yes|over)$/i.test(o));
+      const p = iy >= 0 ? pr[iy] : null;
+      if (p != null) raws.push({ name, market, line: 0.5, side: 'o', price: p, mile: true });
+      continue;
+    }
+    const line = num(m.line);
+    if (line == null) continue;
+    const io = outs.findIndex((o) => /^(yes|over)$/i.test(o)), iu = outs.findIndex((o) => /^(no|under)$/i.test(o));
+    const po = io >= 0 ? pr[io] : null, pu = iu >= 0 ? pr[iu] : null;
+    if (po != null) raws.push({ name, market, line, side: 'o', price: po, mile: false });
+    if (pu != null) raws.push({ name, market, line, side: 'u', price: pu, mile: false });
+  }
+  return { ...assemble(raws, resolve, { allowOneSided: true }), game: polymarketGame(markets, home, away) };
+}
+export async function polymarketEvents(l: League): Promise<{ home: string; away: string; start: number; markets: any[] }[]> {
+  const d = await getJson<any[]>(`https://gamma-api.polymarket.com/events?active=true&closed=false&limit=100&series_id=${PM_SERIES[l]}`, 'Polymarket');
+  const merged = new Map<string, { home: string; away: string; start: number; markets: any[] }>();
+  for (const e of d ?? []) {
+    const tm = /^(.+?)\s+vs\.?\s+(.+?)(?:\s*-\s*Player Props)?$/i.exec(String(e.title ?? '').trim());
+    const start = Date.parse(e.startTime ?? '');
+    if (!tm || !Number.isFinite(start)) continue;
+    const away = tm[1].trim(), home = tm[2].trim();
+    const k = `${normName(away)}|${normName(home)}|${Math.round(start / 3600e3)}`;
+    const cur = merged.get(k) ?? merged.set(k, { home, away, start, markets: [] }).get(k)!;
+    if (Array.isArray(e.markets)) cur.markets.push(...e.markets);
+  }
+  return [...merged.values()];
 }
 
 /** Matches a book's event to ours by nickname and start time (within 6 hours). */

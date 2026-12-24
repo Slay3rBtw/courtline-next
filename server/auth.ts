@@ -35,7 +35,8 @@ const blank = hashPw(randomBytes(12).toString('hex'));
 
 export const https = (r: Request) => r.secure || r.headers['x-forwarded-proto'] === 'https';
 export const cookies = (r: Request) => Object.fromEntries(String(r.headers.cookie ?? '').split(';').map((x) => { const i = x.indexOf('='); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }));
-export const put = (r: Request, w: Response, k: string, v: string, ms: number) => w.append('Set-Cookie', `${k}=${v}; Path=/; HttpOnly; ${https(r) ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax'}; Max-Age=${Math.floor(ms / 1000)}`);
+export const put = (r: Request, w: Response, k: string, v: string, ms: number, opts?: { partition?: boolean }) => w.append('Set-Cookie', `${k}=${v}; Path=/; HttpOnly; ${https(r) ? `SameSite=None; Secure${opts?.partition === false ? '' : '; Partitioned'}` : 'SameSite=Lax'}; Max-Age=${Math.floor(ms / 1000)}`);
+export const clearCookie = (r: Request, w: Response, k: string) => { put(r, w, k, '', 0, { partition: false }); if (https(r)) put(r, w, k, '', 0, { partition: true }); };
 /** False when another website sent this change. The cookies also work inside Google AI Studio's frame, so they cannot stop that by themselves. */
 export const sameSite = (r: Request) => { if (['GET', 'HEAD', 'OPTIONS'].includes(r.method) || !r.headers.origin) return true; try { return new URL(r.headers.origin).host === String(r.headers['x-forwarded-host'] ?? r.headers.host ?? '').split(',')[0].trim(); } catch { return false; } };
 export function userOf(r: Request): User | null {
@@ -48,18 +49,18 @@ export function userOf(r: Request): User | null {
 /** "Chrome on Mac", from what the browser says about itself. */
 export const device = (r: Request) => { const a = String(r.headers['user-agent'] ?? ''), b = /Edg\//.test(a) ? 'Edge' : /OPR\//.test(a) ? 'Opera' : /Firefox|FxiOS/.test(a) ? 'Firefox' : /Chrome|CriOS/.test(a) ? 'Chrome' : /Safari/.test(a) ? 'Safari' : 'Browser', o = /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android' : /Mac OS/.test(a) ? 'Mac' : /Windows/.test(a) ? 'Windows' : /Linux/.test(a) ? 'Linux' : ''; return o ? `${b} on ${o}` : b; };
 /** Starts a session, finishes a waiting Google or Apple link, and moves help messages sent before logging in to the account. */
-export const open = (r: Request, w: Response, user: number) => {
-  const t = randomBytes(32).toString('hex'), now = Date.now(), v = cookies(r).cl_v; db.prepare('INSERT INTO sessions(id,user,exp,seen,dev) VALUES(?,?,?,?,?)').run(sha(t), user, now + KEEP, now, device(r)); put(r, w, 'cl_s', t, KEEP);
+export const open = (r: Request, w: Response, user: number, opts?: { partition?: boolean }) => {
+  const t = randomBytes(32).toString('hex'), now = Date.now(), v = cookies(r).cl_v; db.prepare('INSERT INTO sessions(id,user,exp,seen,dev) VALUES(?,?,?,?,?)').run(sha(t), user, now + KEEP, now, device(r)); put(r, w, 'cl_s', t, KEEP, opts);
   db.prepare('UPDATE users SET seen=? WHERE id=?').run(now, user); if (v) db.prepare('UPDATE help SET user=?,visitor=NULL WHERE visitor=?').run(user, v); finishLink(r, w, user);
 };
 
 /* Someone arrives from Google with an email that already has an account. Nobody checked that email at sign-up, so they log in to that account once before the two are joined. */
 const links = new Map<string, { p: string; sub: string; email: string; exp: number }>();
-export const waitLink = (r: Request, w: Response, p: string, sub: string, email: string) => { const t = randomBytes(24).toString('hex'); links.set(t, { p, sub, email, exp: Date.now() + 15 * 60e3 }); put(r, w, 'cl_l', t, 15 * 60e3); };
+export const waitLink = (r: Request, w: Response, p: string, sub: string, email: string, opts?: { partition?: boolean }) => { const t = randomBytes(24).toString('hex'); links.set(t, { p, sub, email, exp: Date.now() + 15 * 60e3 }); put(r, w, 'cl_l', t, 15 * 60e3, opts); };
 export const linkOf = (r: Request) => { const x = links.get(cookies(r).cl_l ?? ''); return x && x.exp > Date.now() ? x : null; };
 function finishLink(r: Request, w: Response, user: number) {
   const x = linkOf(r); if (!x) return; const u = db.prepare('SELECT email FROM users WHERE id=?').get(user) as { email: string }; if (u.email !== x.email) return;
-  db.prepare('INSERT OR IGNORE INTO idents VALUES(?,?,?,?)').run(x.p, x.sub, user, Date.now()); links.delete(cookies(r).cl_l); put(r, w, 'cl_l', '', 0);
+  db.prepare('INSERT OR IGNORE INTO idents VALUES(?,?,?,?)').run(x.p, x.sub, user, Date.now()); links.delete(cookies(r).cl_l); clearCookie(r, w, 'cl_l');
 }
 /** Makes an account. `hash` is null for people who joined with Google, Apple or Discord. */
 export const addUser = (email: string, name: string, hash: string | null) => Number(db.prepare('INSERT INTO users(id,email,name,hash,created,data) VALUES(?,?,?,?,?,?)').run(newId(), email, name, hash, Date.now(), '{}').lastInsertRowid);
@@ -151,7 +152,7 @@ auth.post('/auth/login', body, async (r, w) => {
   if (u.off) return no(w, 403, 'This account is suspended. Use Help to ask why');
   tries.delete(a); open(r, w, u.id); w.json({ user: mine(u) });
 });
-auth.post('/auth/logout', (r, w) => { const t = cookies(r).cl_s; if (t) db.prepare('DELETE FROM sessions WHERE id=?').run(sha(t)); put(r, w, 'cl_s', '', 0); w.json({ ok: true }); });
+auth.post('/auth/logout', (r, w) => { const t = cookies(r).cl_s; if (t) db.prepare('DELETE FROM sessions WHERE id=?').run(sha(t)); clearCookie(r, w, 'cl_s'); w.json({ ok: true }); });
 auth.post('/auth/password', body, async (r, w) => {
   const u = userOf(r), pw = String(r.body?.next ?? ''); if (!u) return no(w, 401, 'Log in first');
   if (busy(`p${u.id}`, 8)) return no(w, 429, 'Too many tries. Wait 15 minutes and try again');
@@ -166,7 +167,7 @@ auth.post('/auth/delete', body, async (r, w) => {
   if (!h && cleanEmail(r.body?.password) !== u.email) return no(w, 400, 'Type the email of this account to confirm', 'password');
   if (u.role === 'admin' && (db.prepare("SELECT count(*) n FROM users WHERE role='admin'").get() as { n: number }).n < 2) return no(w, 400, 'This is the only admin account. Make someone else an admin first');
   if (h && !(await checkPw(String(r.body?.password ?? '').slice(0, 200), h))) { miss(`p${u.id}`); return no(w, 401, 'That password is wrong', 'password'); }
-  dropUser(u.id); put(r, w, 'cl_s', '', 0); w.json({ ok: true });
+  dropUser(u.id); clearCookie(r, w, 'cl_s'); w.json({ ok: true });
 });
 /** Stops a Google, Apple or Discord login from opening this account, as long as another way in is left. */
 auth.post('/auth/unlink', body, (r, w) => { const u = userOf(r); if (!u) return no(w, 401, 'Log in first'); const m = mine(u); if (!m.pw && m.via.length < 2) return no(w, 400, 'Set a password first, or there would be no way to log in'); db.prepare('DELETE FROM idents WHERE user=? AND provider=?').run(u.id, String(r.body?.p)); w.json({ user: mine(u) }); });

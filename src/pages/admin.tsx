@@ -116,11 +116,20 @@ function Logins() {
 }
 function Way({ x, https, done }: { x: any; https: boolean; done: () => void }) {
   const H = HOW[x.p], [v, set] = useState<Record<string, string>>({ id: x.id, team: x.team, kid: x.kid }), [err, setErr] = useState<{ error: string; field?: string } | null>(null), [ok, setOk] = useState(false), [copied, setCopied] = useState(false), wait = x.p === 'apple' && !https;
-  return <section className="card pad way"><div className="row sp"><h2>{x.name}</h2><span className={`tst ${x.on ? 'done' : ''}`}>{x.on ? (wait ? 'Saved, waits for https' : 'On') : 'Off'}</span></div><p className="sm mut">{H.t}</p>
+  const copy = () => {
+    const doneCopy = () => { setCopied(true); setTimeout(() => setCopied(false), 1500); };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(x.url).then(doneCopy).catch(() => fallbackCopy());
+    else fallbackCopy();
+    function fallbackCopy() {
+      const ta = document.createElement('textarea'); ta.value = x.url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); doneCopy(); } finally { ta.remove(); }
+    }
+  };
+  return <section className="card pad way"><div className="row sp"><h2>{x.name}</h2><span className={`tst ${x.on ? 'done' : ''}`}>{x.on ? (wait ? 'Saved, waits for https' : x.env ? 'On (from Secrets)' : 'On') : 'Off'}</span></div><p className="sm mut">{H.t}</p>
     <ol className="sm">{H.steps.map((s, i) => <li key={i}>{s}</li>)}</ol><a className="u sm" href={H.link[0]} target="_blank" rel="noreferrer">Open {H.link[1]}</a>
-    <div className="copy"><code>{x.url}</code><button className="btn" onClick={() => navigator.clipboard?.writeText(x.url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? 'Copied' : 'Copy'}</button></div>
-    <form className="auth" autoComplete="off" onSubmit={async (e) => { e.preventDefault(); const r = await send(`admin/keys/${x.p}`, v, 'PUT'); if (r.error) { setErr({ error: r.error, field: (r as any).field }); setOk(false); } else { setErr(null); setOk(true); done(); } }}>{H.f.map(([k, n, s]) => <label className={`fin${k === 'team' || k === 'kid' ? ' hf' : ''}`} key={k}>{n}{k === 'key' ? <textarea rows={2} aria-invalid={err?.field === k || undefined} placeholder={x.secret ? 'Saved. Paste a new one to replace it' : ''} value={v[k] ?? ''} onChange={(e) => set({ ...v, [k]: e.target.value })} /> : <input type={s ? 'password' : 'text'} autoComplete="off" data-1p-ignore aria-invalid={err?.field === k || undefined} placeholder={s && x.secret ? 'Saved. Type a new one to replace it' : ''} value={v[k] ?? ''} onChange={(e) => set({ ...v, [k]: e.target.value })} />}</label>)}
-      {err && <p className="bad sm" role="alert">{err.error}.</p>}{ok && <p className="good sm" role="status">Saved. Log out and try the button.</p>}<div className="row"><button className="btn p">{x.on ? 'Save changes' : `Turn on ${x.name}`}</button>{x.on && <button type="button" className="btn" onClick={async () => { const r = await send(`admin/keys/${x.p}`, { off: true }, 'PUT'); if (r.error) setErr({ error: r.error }); else done(); }}>Turn off</button>}</div></form></section>;
+    <div className="copy"><code>{x.url}</code><button type="button" className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></div>
+    <form className="auth" autoComplete="off" onSubmit={async (e) => { e.preventDefault(); const r = await send(`admin/keys/${x.p}`, v, 'PUT'); if (r.error) { setErr({ error: r.error, field: (r as any).field }); setOk(false); } else { setErr(null); setOk(true); done(); } }}>{H.f.map(([k, n, s]) => <label className={`fin${k === 'team' || k === 'kid' ? ' hf' : ''}`} key={k}>{n}{k === 'key' ? <textarea rows={2} aria-invalid={err?.field === k || undefined} placeholder={x.secret ? 'Saved. Paste a new one to replace it' : ''} value={v[k] ?? ''} onChange={(e) => set({ ...v, [k]: e.target.value })} /> : <input type={s ? 'password' : 'text'} autoComplete="off" data-1p-ignore aria-invalid={err?.field === k || undefined} placeholder={s && x.secret ? 'Saved. Type a new one to replace it' : x.env && !x.saved ? 'Set in Secrets (optional override)' : ''} value={v[k] ?? ''} onChange={(e) => set({ ...v, [k]: e.target.value })} />}</label>)}
+      {err && <p className="bad sm" role="alert">{err.error}.</p>}{ok && <p className="good sm" role="status">Saved. Log out and try the button.</p>}<div className="row wrap"><button className="btn p">{x.saved ? 'Save changes' : x.env ? 'Override keys' : `Turn on ${x.name}`}</button>{x.saved && <button type="button" className="btn" onClick={async () => { const r = await send(`admin/keys/${x.p}`, { off: true }, 'PUT'); if (r.error) setErr({ error: r.error }); else done(); }}>Turn off</button>}</div></form></section>;
 }
 function Log() {
   const [d, err] = useLive<any>('controls', 20000); if (!d) return err ? <Bad e={err} /> : <Load h={300} />;

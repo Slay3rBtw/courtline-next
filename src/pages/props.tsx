@@ -1,10 +1,11 @@
 import { Bookmark, Columns3, LayoutGrid, Rows3, Search, SlidersHorizontal, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
+import { BOOK_ORDER } from '../../shared/gameline.ts';
 import { market, marketName, marketsFor, splitKey, type League } from '../../shared/markets.ts';
-import { implied } from '../../shared/odds.ts';
+import { implied, toDecimal } from '../../shared/odds.ts';
 import type { Leg } from '../../shared/grade.ts';
 import { ago, field, go, num, pct, settings, sgn, spct, team, time, useApi, useMedia, useQuery, views, when } from '../lib.ts';
-import { A, Chip, Cut, Empty, Fail, GamePick, Ghost, Grade, HitTd, Inj, KV, Load, Logo, Multi, pLink, Pop, Price, RankTd, Seg, TeamFace, Th, tint, tip } from '../ui.tsx';
+import { A, Book, BookStack, Chip, Cut, Empty, Fail, GamePick, Ghost, Grade, HitTd, Inj, KV, Load, Logo, Multi, pLink, Pop, Price, RankTd, Seg, TeamFace, Th, tint, tip } from '../ui.tsx';
 import { Mini } from '../charts.tsx';
 import { ZN } from '../court.tsx';
 import { More } from '../account.tsx';
@@ -80,21 +81,41 @@ const opp = (p: any, g: any) => (g.home === p.team ? `vs ${g.away}` : `at ${g.ho
 const Ev = ({ q }: { q: any }) => (q?.ev == null ? <span className="dim">–</span> : <span className={q.ev > 0 ? 'good b' : 'dim'} onPointerMove={(e) => tip(e, <><b>Value</b><KV k="Fair chance" v={pct(q.p, 1)} /><KV k="Price" v={q.b} /><KV k="Return per 1 staked" v={spct(q.ev)} /></>)} onPointerLeave={() => tip(null)}>{spct(q.ev)}</span>);
 export const Moved = ({ r }: { r: any }) => { const b = r.books.find((x: any) => x.l0 != null && x.l !== x.l0); return b ? <span className={`xs ${b.l > b.l0 ? 'good' : 'bad'}`} title={`${b.b} opened at ${b.l0}`}>{b.l > b.l0 ? '▲' : '▼'} {b.l0}</span> : null; };
 const isYes = (l: League, m: string) => market(l, m)?.binary || m === 'atd';
+const bookRank = (b: string) => { const i = (BOOK_ORDER as readonly string[]).indexOf(b); return i < 0 ? 99 : i; };
+export function AllBooks({ r, p, g, l }: { r: any; p: any; g: any; l: League }) {
+  const sorted = [...(r.books ?? [])].sort((a: any, b: any) => bookRank(a.b) - bookRank(b.b));
+  const lo = Math.min(...sorted.map((x: any) => x.l)), hi = Math.max(...sorted.map((x: any) => x.l));
+  const bestO = Math.max(...sorted.map((x: any) => toDecimal(x.o) ?? 0), 0), bestU = Math.max(...sorted.map((x: any) => toDecimal(x.u) ?? 0), 0);
+  const top = (x: any, k: 'o' | 'u') => sorted.length > 1 && (hi > lo ? (k === 'o' ? x.l === lo : x.l === hi) : (toDecimal(x[k]) ?? 0) === (k === 'o' ? bestO : bestU));
+  return <div className="allbk" role="region" aria-label={`All ${sorted.length} bookmakers`}>{sorted.map((x: any) => (
+    <div key={x.b} className="allbk-r">
+      <Book b={x.b} name s={16} />
+      <span className="allbk-l"><b>{x.l}</b>{x.l0 != null && x.l0 !== x.l && <span className={`xs ${x.l > x.l0 ? 'good' : 'bad'}`}> {x.l > x.l0 ? '▲' : '▼'}{x.l0}</span>}</span>
+      <span className={top(x, 'o') ? 'bestp' : undefined}>{x.o != null ? <Price leg={{ ...propLeg(l, r, p, g, 'over', { b: x.b, l: x.l, a: x.o }), book: null }} /> : <span className="xs dim">line only</span>}</span>
+      <span className={top(x, 'u') ? 'bestp' : undefined}>{x.u != null ? <Price leg={{ ...propLeg(l, r, p, g, 'under', { b: x.b, l: x.l, a: x.u }), book: null }} /> : <span className="xs dim">–</span>}</span>
+    </div>
+  ))}</div>;
+}
 function Row({ r, p, g, t, l, side, on, N }: any) {
+  const [open, setOpen] = useState(false);
   const u = pLink(p.id, r.m, side === 'under' ? 'side=under' : ''), P = (s: 'over' | 'under') => (r[s] ? <Price leg={propLeg(l, r, p, g, s)} show={r[s].l !== r.line ? 'line' : 'price'} /> : <span className="dim">–</span>), up = side === 'over';
-  return <tr className="h" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) go(u); }}><td><A to={u} className="row" style={{ gap: 13, padding: '0 6px 0 14px' }}><TeamFace p={p} l={l} s={44} /><span><b>{p.name}</b> <Inj i={p.inj} /><br /><span className="xs dim">{p.team} {opp(p, g)} · {p.pos} · {time(g.start)}</span></span></A></td>
-    <td className="nw">{isYes(l, r.m) ? null : <b className="hd" style={{ fontSize: 18 }}>{r.line} </b>}<span className="mut">{marketName(l, r.m, true)}</span> <Moved r={r} /></td><td>{P('over')}</td><td>{P('under')}</td><td><Grade g={r.gr} side={side} opp={r.opp} /></td>
+  const span = 5 + ['l5', 'l10', 'l20', 'sz', 'h2h', 'graph', 'avg', 'st', 'proj', 'def', 'td', 'pace', 'sp', 'imp', 'ev'].filter((k) => on(k)).length;
+  return <Fragment><tr className="h" onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) go(u); }}><td><A to={u} className="row" style={{ gap: 13, padding: '0 6px 0 14px' }}><TeamFace p={p} l={l} s={44} /><span><b>{p.name}</b> <Inj i={p.inj} /><br /><span className="xs dim">{p.team} {opp(p, g)} · {p.pos} · {time(g.start)}</span></span></A></td>
+    <td className="nw"><div className="colf" style={{ alignItems: 'center', gap: 3 }}><span>{isYes(l, r.m) ? null : <b className="hd" style={{ fontSize: 18 }}>{r.line} </b>}<span className="mut">{marketName(l, r.m, true)}</span> <Moved r={r} /></span>{r.books.length >= 2 && <BookStack books={r.books.map((x: any) => x.b)} active={open} onClick={() => setOpen((v) => !v)} />}</div></td><td>{P('over')}</td><td>{P('under')}</td><td><Grade g={r.gr} side={side} opp={r.opp} /></td>
     {on('l5') && <HitTd h={r.l5} side={side} />}{on('l10') && <HitTd h={r.l10} side={side} />}{on('l20') && <HitTd h={r.l20} side={side} />}{on('sz') && <HitTd h={r.sz} side={side} n />}{on('h2h') && <HitTd h={r.h2h} side={side} n />}{on('graph') && <td className={up ? '' : 'flip'}><Mini v={r.vals} line={r.line} /></td>}
     {on('avg') && <td><b className={r.avg == null ? '' : (r.avg > r.line) === up ? 'good' : 'bad'}>{num(r.avg)}</b><br /><span className="xs dim">{num(r.med)} med</span></td>}{on('st') && <td className={!r.st ? 'dim' : (r.st > 0) === up ? 'good' : 'bad'}>{r.st ? `${Math.abs(r.st)} ${r.st > 0 ? 'over' : 'under'}` : '–'}</td>}{on('proj') && <td>{num(r.proj)}{r.proj != null && <><br /><span className="xs dim">{sgn(r.proj - r.line)}</span></>}</td>}
     {on('def') && <RankTd r={r.d?.[0]} n={N} side={side} title={r.d?.[1] == null ? '' : `${r.opp} give up ${spct(r.d[1], 0)} against this position's normal output`} />}{on('td') && <RankTd r={t?.def} n={N} side={side} title={`${r.opp} team defense`} />}{on('pace') && <RankTd r={t?.pace} n={N} side={side} inv title={`${r.opp} pace, 1 is fastest`} />}
-    {on('sp') && <td className="xs" style={{ textAlign: 'left' }}>{r.sp?.length ? r.sp.map(([z, s, k]: number[]) => <span key={z} className="row sp" style={{ gap: 7, minWidth: 118 }}><span className="mut">{SZ[z] ?? ZN[z]} {s}%</span><b className={(k > 20) === up && (k > 20 || k <= 10) ? 'good' : k > 20 || k <= 10 ? 'bad' : 'dim'}>#{k}</b></span>) : <span className="dim">–</span>}</td>}{on('imp') && <td className="mut">{pct(implied(r[side]?.a ?? null))}</td>}{on('ev') && <td><Ev q={r[side]} /></td>}</tr>;
+    {on('sp') && <td className="xs" style={{ textAlign: 'left' }}>{r.sp?.length ? r.sp.map(([z, s, k]: number[]) => <span key={z} className="row sp" style={{ gap: 7, minWidth: 118 }}><span className="mut">{SZ[z] ?? ZN[z]} {s}%</span><b className={(k > 20) === up && (k > 20 || k <= 10) ? 'good' : k > 20 || k <= 10 ? 'bad' : 'dim'}>#{k}</b></span>) : <span className="dim">–</span>}</td>}{on('imp') && <td className="mut">{pct(implied(r[side]?.a ?? null))}</td>}{on('ev') && <td><Ev q={r[side]} /></td>}</tr>
+    {open && <tr className="allbk-tr"><td colSpan={span}><AllBooks r={r} p={p} g={g} l={l} /></td></tr>}</Fragment>;
 }
 const SZ = ['Rim', 'Paint', 'Mid', 'Left corner 3', 'Right corner 3', 'Above break 3'];
 function CardRow({ r, p, g, l, side }: any) {
+  const [open, setOpen] = useState(false);
   const u = pLink(p.id, r.m, side === 'under' ? 'side=under' : ''), so = side === 'over' ? 0 : 1, T = ([['Last 5', r.l5], ['Last 10', r.l10], ['Season', r.sz]] as const);
   return <article className={`pcv ${so ? 'flip' : ''}`} style={field(team(l, p.team))}><A to={u} className="pic"><Ghost l={l} t={p.team} style={{}} /><Cut id={p.id} /><Grade g={r.gr} side={side} opp={r.opp} /></A>
     <div className="bd"><A to={u} className="row sp"><span style={{ minWidth: 0 }}><b className="el nmx" style={{ display: 'block', fontSize: 15 }}>{p.name}</b><span className="xs dim">{p.team} {opp(p, g)}, {when(g.start)}</span></span><Inj i={p.inj} /></A>
       <A to={u} className="row sp"><span className="nw">{isYes(l, r.m) ? null : <span className="ln">{r.line} </span>}<span className="mut">{marketName(l, r.m, true)}</span> <Moved r={r} /></span><Mini v={r.vals} line={r.line} w={112} h={34} /></A>
       <span className="trio noflip">{T.map(([n, h]) => <span key={n} style={tint(!h?.[2] || h[2] < 3 ? 0 : (h[so] / h[2] - 0.5) * 2)}><span className="cap">{n}</span>{h?.[2] ? pct(h[so] / h[2]) : '–'}</span>)}</span>
-      <span className="row" style={{ gap: 7 }}>{(['over', 'under'] as const).map((s) => r[s] && <span key={s} className="gr" style={{ display: 'grid' }}><Price leg={propLeg(l, r, p, g, s)} show="line" /></span>)}</span></div></article>;
+      <span className="row" style={{ gap: 7 }}>{(['over', 'under'] as const).map((s) => r[s] && <span key={s} className="gr" style={{ display: 'grid' }}><Price leg={propLeg(l, r, p, g, s)} show="line" /></span>)}</span>
+      {r.books.length >= 2 && <div style={{ display: 'grid', gap: 6 }}><BookStack books={r.books.map((x: any) => x.b)} active={open} onClick={() => setOpen((v) => !v)} />{open && <AllBooks r={r} p={p} g={g} l={l} />}</div>}</div></article>;
 }

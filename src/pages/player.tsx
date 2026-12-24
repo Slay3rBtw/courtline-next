@@ -1,11 +1,12 @@
-import { Minus, Plus, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Minus, Plus, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BOOK_ORDER, normBook } from '../../shared/gameline.ts';
 import { market, marketName, marketsFor, PERIODS, splitKey, statValue, supportsPeriods, type League } from '../../shared/markets.ts';
 import { backText, injTag } from '../../shared/inj.ts';
-import { implied as impliedProb } from '../../shared/odds.ts';
+import { implied as impliedProb, toDecimal } from '../../shared/odds.ts';
 import { fairOdds, fairOver, nearest, realPrices, type Ladder, type Main } from '../../shared/quote.ts';
 import type { Leg } from '../../shared/grade.ts';
-import { ago, day, field, go, longName, logo, mean, median, num, odds, pct, seasonName, settings, sgn, spct, spread, team, toggleLeg, useApi, useMedia, useQuery, when } from '../lib.ts';
+import { ago, day, field, go, legKey, longName, logo, mean, median, num, odds, pct, putLeg, seasonName, settings, sgn, slip, spct, spread, team, toggleLeg, ui, useApi, useMedia, useQuery, when } from '../lib.ts';
 import { A, Book, Card, Cut, Empty, Face, Fail, Ghost, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Ring, Rk, Seg, Switch, tint, tLink, useReveal, RankChip } from '../ui.tsx';
 import { BarLog, Lines, Radar, Spread, Trend } from '../charts.tsx';
 import { AssistCard, ShotCard, TY, TypeBar } from '../court.tsx';
@@ -15,6 +16,7 @@ import { FaceRow, Hurt, SideList } from './mates.tsx';
 import { propLeg } from './props.tsx';
 import { KeyDefense } from './allow.tsx';
 import { FloorTime, Form, Profile, Snapshot } from './more.tsx';
+import { PriceIn } from '../slip.tsx';
 
 type Log = any;
 export const hit = (v: number[], line: number): [number, number, number] => [v.filter((x) => x > line).length, v.filter((x) => x < line).length, v.length];
@@ -28,16 +30,37 @@ export function PlayerPage({ id }: { id: string }) {
   return <div className="lab3">{side && <SideList l={l} id={id} />}<Research key={id} id={id} l={l} side={side} /></div>;
 }
 function Research({ id, l, side: rowed }: { id: string; l: League; side: boolean }) {
-  const { d, err, retry } = useApi(`player/${id}`), mo = useApi(`more/${id}`), foe = useApi(`foe/${l}`), st = settings.use(), [q, set] = useQuery(DEF), [more, setMore] = useState(false), wide = useMedia('(min-width:1381px)'), phone = useMedia('(max-width:600px)'), rail = useReveal(`${id}${q.m}${!d}`);
+  const { d, err, retry } = useApi(`player/${id}`), mo = useApi(`more/${id}`), foe = useApi(`foe/${l}`), st = settings.use(), S = slip.use(), [q, set] = useQuery(DEF), [more, setMore] = useState(false), [ownPx, setOwnPx] = useState<number | null>(null), [lineDraft, setLineDraft] = useState(''), lineFocused = useRef(false), wide = useMedia('(min-width:1381px)'), phone = useMedia('(max-width:600px)'), rail = useReveal(`${id}${q.m}${!d}`);
   const mks = useMemo(() => { if (!d) return []; const has = new Set(d.props.map((p: any) => splitKey(p.m).base)); return marketsFor(l).filter((m) => (!m.pos || m.pos.includes(d.player.pos) || has.has(m.key)) && (l === 'NBA' || d.logs.length === 0 || d.logs.some((g: Log) => statValue(l, g.s, m.key)) || has.has(m.key))).sort((a, b) => Number(has.has(b.key)) - Number(has.has(a.key))); }, [d]);
   const base = q.m ? splitKey(q.m).base : mks[0]?.key ?? 'pts';
+  useEffect(() => { setOwnPx(null); }, [id, base, q.per]);
+  const parsedPropLine = (s: string) => { const t = s.trim().replace(',', '.').replace(/\+$/, '').trim(); if (!/^\d+(\.\d+)?$/.test(t)) return null; const n = Math.round(Number(t) * 100) / 100; return Number.isFinite(n) && n >= 0 ? n : null; };
+  useEffect(() => {
+    if (!d || lineFocused.current) return;
+    const per0 = q.m && splitKey(q.m).period ? splitKey(q.m).period : q.per, mk0 = per0 && supportsPeriods(l, base) ? `${per0}.${base}` : base;
+    const prop0 = d.props.find((p: any) => p.m === mk0), bin0 = market(l, base)?.binary;
+    const auto0 = prop0?.line ?? d.logs.at(-1)?.c[mk0]?.[0] ?? (bin0 ? 0.5 : Math.max(0.5, Math.floor(median(vals(d.logs, l, mk0).slice(-10)) ?? 0) + 0.5));
+    setLineDraft(String(q.line ? Number(q.line) : auto0));
+  }, [d, l, base, q.m, q.per, q.line]);
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName) || !mks.length || !e.shiftKey) return; const k = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (k) { e.preventDefault(); const i = mks.findIndex((m) => m.key === base); set({ m: mks[(i + k + mks.length) % mks.length].key, line: '' }); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
   if (err && !d) return err === 'Not found' ? <div className="card"><Empty t="We have no player with that ID" /></div> : <Fail e={err} retry={retry} />;
   if (!d) return <Load h={170} n={4} />;
   const P = d.player, side = q.side === 'under' ? 'under' : 'over', so = side === 'over' ? 0 : 1, per = q.m && splitKey(q.m).period ? splitKey(q.m).period : q.per, mk = per && supportsPeriods(l, base) ? `${per}.${base}` : base, prop = d.props.find((p: any) => p.m === mk), all: Log[] = d.logs, g = d.game;
-  const bin = market(l, base)?.binary, auto = prop?.line ?? all.at(-1)?.c[mk]?.[0] ?? (bin ? 0.5 : Math.max(0.5, Math.floor(median(vals(all, l, mk).slice(-10)) ?? 0) + 0.5)), line = q.line ? Number(q.line) : auto, setLine = (n: number) => set({ line: n === auto ? '' : String(Math.max(0.5, Math.round(n * 2) / 2)) });
+  const bin = market(l, base)?.binary, auto = prop?.line ?? all.at(-1)?.c[mk]?.[0] ?? (bin ? 0.5 : Math.max(0.5, Math.floor(median(vals(all, l, mk).slice(-10)) ?? 0) + 0.5)), line = q.line ? Number(q.line) : auto, setLine = (n: number, syncDraft = true) => { const clean = Math.max(0, Math.round(n * 100) / 100); if (syncDraft) setLineDraft(String(clean)); set({ line: clean === auto ? '' : String(clean) }); };
   const X: Extra = { foe: foe.d, base, mk, pos: d.dvp?.pos ?? P.pos, season: d.season, line, prev: new Map(all.map((x, i) => [x.g, i ? statValue(l, all[i - 1].s, mk) : null])) }, f = all.filter((x) => passes(x, q, l, base, d.ranks, X)), W: [string, string, Log[]][] = [['5', 'L5', f.slice(-5)], ['10', 'L10', f.slice(-10)], ['15', 'L15', f.slice(-15)], ['20', 'L20', f.slice(-20)], ['30', 'L30', f.slice(-30)], ['szn', `${seasonName(l, d.season)}`, f.filter((x) => x.sn === d.season)], ...(d.opp ? [['h2h', `vs ${d.opp}`, f.filter((x) => x.opp === d.opp)] as [string, string, Log[]]] : []), ['all', 'All', f]], own = /^n(\d+)$/.exec(q.w), wk = own ? q.w : W.some((x) => x[0] === q.w) ? q.w : String(phone ? Math.min(10, st.win) : st.win), win = own ? f.slice(-Number(own[1])) : (W.find((x) => x[0] === wk) ?? W[3])[2];
-  const wv = vals(win, l, mk), h = hit(wv, line), missing = win.length - wv.length, cur = all.filter((x) => x.sn === d.season), nf = active(q), books: Main[] = g?.state === 'pre' ? prop?.books ?? [] : [], ladders: Ladder[] = g?.state === 'pre' ? d.alts.map((a: any) => ({ b: a.b, r: a.m[mk] ?? [] })).filter((a: Ladder) => a.r.length) : [], px = (s: 'over' | 'under') => { const r = realPrices(s, line, books, ladders)[0]; return r ? { ...r, l: line } : line === auto ? prop?.[s] ?? null : null; }, best = px(side), fair = fairOver(line, books, ladders), fairA = fairOdds(fair == null ? null : so ? 1 - fair : fair), near = best ? [] : nearest(side, line, books, ladders), imp = best ? impliedProb(best.a) : null, rate = h[2] ? h[so] / h[2] : null;
+  const live = g?.state === 'in', canBet = !!g && g.state !== 'post', wv = vals(win, l, mk), h = hit(wv, line), missing = win.length - wv.length, cur = all.filter((x) => x.sn === d.season), nf = active(q), books: Main[] = canBet ? prop?.books ?? [] : [], ladders: Ladder[] = canBet ? d.alts.map((a: any) => ({ b: a.b, r: a.m[mk] ?? [] })).filter((a: Ladder) => a.r.length) : [], pxAll = (s: 'over' | 'under', atLine = line) => realPrices(s, atLine, books, ladders).map((r) => ({ ...r, l: atLine })), px = (s: 'over' | 'under', atLine = line) => { const r = pxAll(s, atLine)[0]; return r ?? (atLine === auto ? prop?.[s] ?? null : null); }, best = px(side), sideAll = pxAll(side), fair = fairOver(line, books, ladders), fairA = fairOdds(fair == null ? null : so ? 1 - fair : fair), near = best ? [] : nearest(side, line, books, ladders), imp = best ? impliedProb(best.a) : null, rate = h[2] ? h[so] / h[2] : null;
+  const makeLeg = (atLine: number): Leg | null => { if (!canBet) return null; const qAt = px(side, atLine); return propLeg(l, { g: g.id, m: mk, line: atLine }, P, g, side, { l: atLine, a: ownPx ?? qAt?.a ?? null, b: ownPx != null ? null : qAt?.b ?? null }); };
+  const customLeg = makeLeg(line), existingLeg = customLeg ? S.find((x) => legKey(x) === legKey(customLeg)) : undefined, sameExact = !!customLeg && !!existingLeg && existingLeg.odds === customLeg.odds && existingLeg.book === customLeg.book;
+  const onAdd = () => {
+    const typed = parsedPropLine(lineDraft) ?? line;
+    if (typed !== line) setLine(typed);
+    const next = makeLeg(typed);
+    if (!next) return;
+    const prev = S.find((x) => legKey(x) === legKey(next));
+    if (prev && prev.odds === next.odds && prev.book === next.book) { toggleLeg(next); return; }
+    putLeg(next);
+    if (innerWidth > 1500) ui.set({ open: true });
+  };
   const gr = prop?.gr ?? d.grades[base], T = team(l, P.team), O = d.opp ? team(l, d.opp) : null, parts = market(l, base)!.stats, combo = parts.length > 1 && !per && st.stack, strips = st.strip ? (l === 'NBA' ? ['Min', 'Usg'] : ['Snap%']) : [];
   // Points show where the player shoots and assists show where the passes land. A stat made of both gets a switch, one court at a time.
   const mix = [parts.includes('pts') || ['dd', 'td', 'fpts'].includes(base), parts.includes('ast') || ['dd', 'td', 'fpts'].includes(base)], zones = mix[0] && mix[1] ? 'both' : mix[1] ? 'ast' : 'pts', court = zones === 'both' ? (q.z === 'ast' ? 'ast' : 'pts') : zones;
@@ -54,10 +77,21 @@ function Research({ id, l, side: rowed }: { id: string; l: League; side: boolean
         <div className="nums"><div className="c"><Ring v={rate} s={phone ? 92 : 112} c={rate == null ? undefined : rate >= 0.55 ? '#45dd95' : rate <= 0.45 ? '#ff8086' : '#fff'}><b>{pct(rate)}</b><span>{h[so]} of {h[2]}</span></Ring><div className="xs mut" style={{ marginTop: 5 }}>{imp != null ? `price needs ${pct(imp)}` : 'hit rate'}</div></div>
           {gr && <div className="c"><Grade g={gr} side={side} opp={d.opp} big /><div className="xs mut" style={{ marginTop: 9 }}>matchup{d.opp ? ` vs ${d.opp}` : ''}</div></div>}</div></div>
       <div className="mks" ref={rail} role="group" aria-label="Stat">{mks.map((m) => { const p = d.props.find((x: any) => x.m === m.key); return <button key={m.key} aria-pressed={m.key === base} onClick={() => set({ m: m.key, line: '', per: supportsPeriods(l, m.key) ? per : '' })}>{m.label}{p && !m.binary && m.key !== 'atd' && <span>{p.line}</span>}</button>; })}</div>
-      <div className="bet"><div className="row"><div className="stp"><button aria-label="Lower the line" onClick={() => setLine(line - 1)}><Minus size={14} /></button><input aria-label="Line" inputMode="decimal" key={line} defaultValue={line} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) setLine(n); }} /><button aria-label="Raise the line" onClick={() => setLine(line + 1)}><Plus size={14} /></button></div>
+      <div className="bet"><div className="row wrap"><div className="stp"><button aria-label="Lower the line" onClick={() => setLine((parsedPropLine(lineDraft) ?? line) - 1)}><Minus size={14} /></button><input aria-label="Line" inputMode="decimal" autoComplete="off" value={lineDraft} onFocus={(e) => { lineFocused.current = true; e.target.select(); }} onChange={(e) => { const v = e.target.value; setLineDraft(v); const n = parsedPropLine(v); if (n != null) setLine(n, false); }} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onBlur={(e) => { lineFocused.current = false; const n = parsedPropLine(e.target.value); if (n == null) setLineDraft(String(line)); else setLine(n, true); }} /><button aria-label="Raise the line" onClick={() => setLine((parsedPropLine(lineDraft) ?? line) + 1)}><Plus size={14} /></button></div>
           {(['over', 'under'] as const).map((s) => <button key={s} className="sb" aria-pressed={side === s} onClick={() => set({ side: s })}><span className="b">{s === 'over' ? 'Over' : 'Under'}</span>{((b) => (b ? <b className="r">{b.l !== line && <span className="xs dim">{b.l} </span>}{odds(b.a)}</b> : <span className="dim" title="No book we follow prices this">–</span>))(px(s))}</button>)}
-          {best && <button className="btn p" style={{ height: 42 }} aria-label={`Add the ${side} to your slip`} onClick={() => toggleLeg(propLeg(l, { ...prop, m: mk, line, g: g.id }, P, g, side, best))}><Plus size={16} />Add</button>}</div>
-          <div className="sm mut lnote" aria-live="polite">{best ? <span>Best {side} {best.l !== line ? `${best.l} ` : ''}at <Book b={best.b} /></span> : near.length ? <span className="row wrap" style={{ gap: 6 }}>No book offers the {side} at {line}. Closest {near.map((x) => <button key={x.l} className="pr" onClick={() => setLine(x.l)} title={`${side === 'over' ? 'Over' : 'Under'} ${x.l} at ${x.b}`}><span className="dim">{x.l}</span><span>{odds(x.a)}</span></button>)}</span> : prop ? <span>No book we follow offers the {side} here.</span> : line === auto ? <span>{all.at(-1)?.c[mk] ? 'No live price. Last closing line shown.' : 'No price. Recent median shown.'}</span> : <span>No price for this market right now.</span>}
+          {canBet && <PriceIn v={ownPx} on={setOwnPx} w={88} ph={best ? odds(best.a) : 'Your price'} />}
+          {customLeg && <button className={`btn${sameExact ? '' : ' p'}`} style={{ height: 42 }} aria-pressed={sameExact} aria-label={`${sameExact ? 'Remove' : existingLeg ? 'Update' : 'Add'} the ${side} ${sameExact ? 'from' : 'to'} your slip`} onClick={onAdd}><Plus size={16} />{sameExact ? 'Added' : existingLeg ? 'Update' : 'Add'}</button>}</div>
+          <div className="sm mut lnote" aria-live="polite">{(() => {
+            const popEl = canBet && (books.length > 0 || ladders.length > 0 || d.props.length > 0 || d.alts.length > 0) && (
+              <AllBooksPop l={l} mk={mk} side={side} line={line} marketLabel={marketName(l, mk, true)} books={books} ladders={ladders} allProps={d.props} allAlts={d.alts} best={best} overAll={pxAll('over')} underAll={pxAll('under')} onPick={(s, a, at) => { if (at !== line) setLine(at); set({ side: s }); setOwnPx(a); }} onJump={(m, ln, s, a) => { const bm = splitKey(m); set({ m: bm.base, per: bm.period || '', line: String(ln), side: s }); setLineDraft(String(ln)); setOwnPx(a); }} />
+            );
+            if (live) return <span className="row wrap" style={{ gap: 6 }}><span>Live game — set your line and price to track it.{best ? <> Pre-game {side} was {odds(best.a)} <Book b={best.b} />.</> : ''}</span>{popEl}</span>;
+            if (best) return <span className="row wrap" style={{ gap: 6 }}>{popEl}{(sideAll.length ? sideAll : [best]).map((x, i) => <button key={x.b} type="button" className={`pr pr-sm${i === 0 && sideAll.length > 1 ? ' bestb' : ''}`} title={`Use ${x.b} ${odds(x.a)}`} onClick={() => setOwnPx(x.a)}><span>{odds(x.a)}</span><Book b={x.b} iconOnly s={14} /></button>)}</span>;
+            if (near.length) return <span className="row wrap" style={{ gap: 6 }}><span>No book offers the {side} at {line}.</span>{popEl}<span>Closest</span>{near.map((x) => <button key={x.l} className="pr pr-sm" onClick={() => setLine(x.l)} title={`${side === 'over' ? 'Over' : 'Under'} ${x.l} at ${x.b}`}><span className="dim">{x.l}</span><span>{odds(x.a)}</span><Book b={x.b} iconOnly s={14} /></button>)}</span>;
+            if (prop) return <span className="row wrap" style={{ gap: 6 }}><span>No book we follow offers the {side} here.</span>{popEl}<span>Enter your price to track it.</span></span>;
+            if (line === auto) return <span className="row wrap" style={{ gap: 6 }}><span>{all.at(-1)?.c[mk] ? 'No live price. Enter your price to track this line.' : 'No price. Recent median shown — enter your price to track it.'}</span>{popEl}</span>;
+            return <span className="row wrap" style={{ gap: 6 }}><span>Enter your price to track this custom line.</span>{popEl}</span>;
+          })()}
           {fairA != null && <span title="Our estimate: the books' own prices with their margin taken out, and read between the nearest priced lines where nobody prices this one. It is not an offer.">Fair odds about <b className="ink">{odds(fairA)}</b></span>}{line !== auto && <button className="u" onClick={() => set({ line: '' })}>Back to {auto}</button>}</div></div>
       {P.inj && <div className="xs mut el" style={{ padding: '6px 14px', borderTop: '1px solid var(--ln2)' }} title={P.inj.note}><b className="bad">{injTag(P.inj)?.name}{P.inj.part ? `, ${P.inj.part}` : ''}{backText(l, P.inj) ? `, expected back ${backText(l, P.inj)!.t}` : ''}.</b> {P.inj.note}</div>}
       <div className="tabs" style={{ borderTop: '1px solid var(--ln2)', borderBottom: 0, padding: '0 8px' }} role="tablist" aria-label="Research">{TABS.map(([k, n]) => <button key={k} role="tab" aria-selected={k === tab} onClick={() => set({ v: k })}>{n}</button>)}</div>
@@ -78,7 +112,7 @@ function Research({ id, l, side: rowed }: { id: string; l: League; side: boolean
           <div className="ovm"><KeyDefense key={`${d.opp}${base}`} l={l} opp={d.opp} pos={d.dvp?.pos ?? P.pos} base={base} side={side} home={d.home} w="" />
             <Outcome v={wv} line={line} prop={prop} best={best} fair={fair} so={so} model={prop?.model} d={d} l={l} f={all} mk={mk} base={base} />
             <div className="ovp"><Form d={d} l={l} mk={mk} line={line} />{priced && snap}</div></div>
-          <div className="ovs"><Hurt d={d} l={l} mk={mk} sans={sans} /><Prices d={d} prop={prop} mk={mk} l={l} P={P} line={line} setLine={setLine} books={books} ladders={ladders} />
+          <div className="ovs"><Hurt d={d} l={l} mk={mk} sans={sans} /><Prices d={d} prop={prop} mk={mk} l={l} P={P} line={line} setLine={setLine} books={books} ladders={ladders} onJump={(m: string, ln: number, s: 'over' | 'under', a: number) => { const bm = splitKey(m); set({ m: bm.base, per: bm.period || '', line: String(ln), side: s }); setLineDraft(String(ln)); setOwnPx(a); }} />
             {d.opp && <Matchup d={d} l={l} base={base} gr={gr} side={side} />}{!priced && snap}</div></div></div>
         <LogCard a={[...f].reverse()} l={l} mk={mk} line={line} so={so} /></>}
       {tab === 'profile' && <Profile m={mo.d} l={l} d={d} />}
@@ -104,18 +138,143 @@ function Covers({ win, mk, l, so, missing }: any) {
 }
 
 /* ---------- cards ---------- */
-function Prices({ d, prop, mk, l, P, line, setLine, books, ladders }: any) {
-  const h = useApi<any[]>(prop && d.game ? `hist/${d.game.id}/${P.id}/${mk}` : null), box = useRef<HTMLDivElement>(null), COL: Record<string, string> = { DraftKings: '#74c31e', Unibet: 'var(--ac)', Bovada: '#ef5350' }, DS: Record<string, string> = { Unibet: '6 3', Bovada: '2 3' };
+function bookMarketOptions(book: string, curMk: string, allProps: any[], allAlts: any[]) {
+  const map = new Map<string, Map<number, [number | null, number | null]>>();
+  const put = (m: string, ln: number, o: number | null | undefined, u: number | null | undefined) => {
+    if (o == null && u == null) return;
+    const byL = map.get(m) ?? map.set(m, new Map()).get(m)!;
+    const prev = byL.get(ln) ?? [null, null];
+    byL.set(ln, [o ?? prev[0], u ?? prev[1]]);
+  };
+  for (const a of allAlts ?? []) {
+    if (normBook(a.b) !== book) continue;
+    for (const [m, rungs] of Object.entries(a.m ?? {})) {
+      for (const r of (rungs as any[]) ?? []) put(m, r[0], r[1] ?? null, r[2] ?? null);
+    }
+  }
+  for (const p of allProps ?? []) {
+    for (const b of p.books ?? []) {
+      if (normBook(b.b) !== book) continue;
+      put(p.m, b.l, b.o ?? null, b.u ?? null);
+    }
+  }
+  return [...map.entries()]
+    .map(([m, byL]) => ({ m, rows: [...byL.entries()].sort((a, b) => a[0] - b[0]).map(([ln, [o, u]]) => ({ ln, o, u })) }))
+    .sort((a, b) => Number(b.m === curMk) - Number(a.m === curMk) || a.m.localeCompare(b.m));
+}
+function AllBooksPop({ l, mk, side, line, marketLabel, books, ladders, allProps, allAlts, best, overAll, underAll, onPick, onJump }: { l: League; mk: string; side: 'over' | 'under'; line: number; marketLabel: string; books: Main[]; ladders: Ladder[]; allProps: any[]; allAlts: any[]; best: { b: string; a: number; l: number } | null; overAll: { b: string; a: number; l: number }[]; underAll: { b: string; a: number; l: number }[]; onPick: (s: 'over' | 'under', a: number, atLine: number) => void; onJump: (m: string, ln: number, s: 'over' | 'under', a: number) => void }) {
+  const [open, setOpen] = useState(false), [only, setOnly] = useState(''), btn = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; maxH: number }>({ top: 0, left: 0, maxH: 420 });
+  const allBk = useMemo(() => {
+    const extra = [...new Set([...books.map((x) => normBook(x.b)), ...ladders.map((x) => normBook(x.b)), ...allAlts.map((x) => normBook(x.b))])].filter((b) => !(BOOK_ORDER as readonly string[]).includes(b));
+    return [...BOOK_ORDER, ...extra];
+  }, [books, ladders, allAlts]);
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect(); if (!r) return;
+    const w = Math.min(356, innerWidth - 20), left = Math.max(10, Math.min(r.left, innerWidth - w - 10));
+    const below = innerHeight - r.bottom - 16, above = r.top - 16;
+    if (below >= 220 || below >= above) setPos({ top: r.bottom + 6, left, maxH: Math.max(180, Math.min(440, below)) });
+    else { const h = Math.max(180, Math.min(440, above)); setPos({ top: Math.max(10, r.top - h - 6), left, maxH: h }); }
+  };
+  useEffect(() => {
+    if (!open) return;
+    place();
+    const onDown = (e: PointerEvent) => { if (!btn.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    addEventListener('pointerdown', onDown); addEventListener('keydown', onKey); addEventListener('resize', place); addEventListener('scroll', place, true);
+    return () => { removeEventListener('pointerdown', onDown); removeEventListener('keydown', onKey); removeEventListener('resize', place); removeEventListener('scroll', place, true); };
+  }, [open, only]);
+  const bestO = Math.max(...overAll.map((x) => toDecimal(x.a) ?? 0), 0), bestU = Math.max(...underAll.map((x) => toDecimal(x.a) ?? 0), 0);
+  const activeCount = new Set([...overAll.map((x) => normBook(x.b)), ...underAll.map((x) => normBook(x.b))]).size;
+  const singleOpts = useMemo(() => (only ? bookMarketOptions(only, mk, allProps, allAlts) : []), [only, mk, allProps, allAlts]);
+  return <>
+    <button ref={btn} type="button" className="bkdd-t" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((v) => !v)}>
+      {best ? <><span>Best {side} at</span><Book b={best.b} name s={15} /><b>{odds(best.a)}</b><span className="bkdd-c">{activeCount}/{allBk.length}</span></> : <><span>All books</span><span className="bkdd-c">{activeCount}/{allBk.length}</span></>}
+      <ChevronDown size={13} className="bkdd-chev" />
+    </button>
+    {open && <div ref={panel} className="bkdd-pn" role="dialog" aria-label={`All betting providers for ${marketLabel} ${line}`} style={{ top: pos.top, left: pos.left, maxHeight: pos.maxH, display: 'flex', flexDirection: 'column' }}>
+      <div className="bkdd-top"><b>{only ? <Book b={only} name s={15} /> : `${marketLabel} ${line}`}</b><span className="xs dim">{only ? `${singleOpts.reduce((n, g) => n + g.rows.length, 0)} options` : `${activeCount} of ${allBk.length} offering`}</span></div>
+      <div className="bkdd-tabs" role="tablist" aria-label="Filter by provider">
+        <button type="button" role="tab" aria-selected={!only} onClick={() => setOnly('')}>All</button>
+        {allBk.map((b) => <button key={b} type="button" role="tab" aria-selected={only === b} title={b} aria-label={b} onClick={() => setOnly(b)}><Book b={b} iconOnly s={14} /></button>)}
+      </div>
+      {!only ? <>
+        <div className="bkdd-h xs dim"><span>Provider</span><span className="r">Over {line}</span><span className="r">Under {line}</span></div>
+        {allBk.map((b) => {
+          const o = overAll.find((x) => normBook(x.b) === b), u = underAll.find((x) => normBook(x.b) === b), m = books.find((x) => normBook(x.b) === b);
+          const topO = !!o && overAll.length > 1 && (toDecimal(o.a) ?? 0) === bestO, topU = !!u && underAll.length > 1 && (toDecimal(u.a) ?? 0) === bestU;
+          const altMain = !o && !u && m && m.l !== line && (m.o != null || m.u != null);
+          const lineOnly = !o && !u && m && m.l === line && m.o == null && m.u == null;
+          return <div key={b} className="bkdd-r">
+            <div className="bkdd-b">
+              <button type="button" className="bkdd-bkbtn" title={`Show all ${b} options`} onClick={() => setOnly(b)}><Book b={b} name s={16} /></button>
+              {altMain && <button type="button" className="bkdd-sub" onClick={() => { onPick(side, (side === 'over' ? m.o : m.u) ?? (m.o ?? m.u)!, m.l); setOpen(false); }}>at {m.l}</button>}
+              {lineOnly && <span className="xs dim" style={{ paddingLeft: 21 }}>line only</span>}
+            </div>
+            <div className="r">{o ? <button type="button" className={`pr pr-sm${topO ? ' bestb' : ''}`} onClick={() => { onPick('over', o.a, line); setOpen(false); }}>{odds(o.a)}</button> : <span className="dim">–</span>}</div>
+            <div className="r">{u ? <button type="button" className={`pr pr-sm${topU ? ' bestb' : ''}`} onClick={() => { onPick('under', u.a, line); setOpen(false); }}>{odds(u.a)}</button> : <span className="dim">–</span>}</div>
+          </div>;
+        })}
+      </> : <div className="bkdd-list" style={{ minHeight: 0, flex: '1 1 auto', overflowY: 'auto' }}>
+        {!singleOpts.length ? <p className="xs dim pad" style={{ padding: '14px 4px' }}>{only} has no priced options up for this player right now.</p> : singleOpts.map((grp) => (
+          <div key={grp.m} className="bkdd-grp">
+            <div className="bkdd-gh xs"><b>{marketName(l, grp.m)}</b><span className="dim">{grp.rows.length} {grp.rows.length === 1 ? 'line' : 'lines'}</span></div>
+            <div className="bkdd-h xs dim"><span>Line</span><span className="r">Over</span><span className="r">Under</span></div>
+            {grp.rows.map((r) => (
+              <div key={r.ln} className={`bkdd-r${grp.m === mk && r.ln === line ? ' cur' : ''}`}>
+                <span className="b">{r.ln}</span>
+                <div className="r">{r.o != null ? <button type="button" className="pr pr-sm" onClick={() => { onJump(grp.m, r.ln, 'over', r.o!); setOpen(false); }}>{odds(r.o)}</button> : <span className="dim">–</span>}</div>
+                <div className="r">{r.u != null ? <button type="button" className="pr pr-sm" onClick={() => { onJump(grp.m, r.ln, 'under', r.u!); setOpen(false); }}>{odds(r.u)}</button> : <span className="dim">–</span>}</div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>}
+      <div className="bkdd-foot"><button type="button" className="u xs mut" onClick={() => { setOpen(false); document.querySelector('.prc')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>Jump to full price table &amp; chart ↓</button></div>
+    </div>}
+  </>;
+}
+function Prices({ d, prop, mk, l, P, line, setLine, books, ladders, onJump }: any) {
+  const h = useApi<any[]>(prop && d.game ? `hist/${d.game.id}/${P.id}/${mk}` : null), box = useRef<HTMLDivElement>(null), [onlyBk, setOnlyBk] = useState(''), COL: Record<string, string> = { DraftKings: '#74c31e', Unibet: 'var(--ac)', Bovada: '#ef5350', Polymarket: '#4c82ff' }, DS: Record<string, string> = { Unibet: '6 3', Bovada: '2 3', Polymarket: '4 2' };
   // Keep the picked line in view as it moves.
-  useEffect(() => { const b = box.current, x = b?.querySelector<HTMLElement>('[data-on]'); if (b && x) b.scrollTop = x.offsetTop - b.clientHeight / 2; }, [line, mk, !!h.d]);
-  if (!prop && !ladders.length) return <Card t="Prices" className="prx"><Empty t={d.game ? (d.game.state === 'in' ? 'The game has started' : 'No price right now') : 'No upcoming game'}><p className="sm">{d.game?.state === 'pre' ? 'DraftKings, Unibet and Bovada are checked every few minutes.' : 'Closing lines stay on the chart.'}</p></Empty></Card>;
-  const g = { id: d.game.id, start: d.game.start }, base = { ...prop, m: mk, line, g: d.game.id }, L = (s: 'over' | 'under', b: any): Leg => propLeg(l, base, P, g, s, { b: b.b, l: b.l, a: s === 'over' ? b.o : b.u }), series = prop ? [...new Set((h.d ?? []).map((x) => x.b))].map((b) => { const bk = prop.books.find((x: any) => x.b === b), p = h.d!.filter((x) => x.b === b).map((x) => [x.ts, x.l] as [number, number]); return { name: b, c: COL[b] ?? 'var(--ink3)', dash: DS[b], p: [...p, [Date.now(), bk?.l ?? p.at(-1)![1]] as [number, number]] }; }) : [], moves = series.some((s) => s.p.some((x) => x[1] !== s.p[0][1]));
-  const R = ladders.length ? [...new Set<number>([...ladders.flatMap((a: Ladder) => a.r.map((r) => r[0])), ...books.filter((b: Main) => b.o != null || b.u != null).map((b: Main) => b.l)])].sort((a, b) => a - b).map((n) => ({ n, o: realPrices('over', n, books, ladders)[0], u: realPrices('under', n, books, ladders)[0] })) : [], v = vals(d.logs, l, mk).slice(-20), cellP = (s: 'over' | 'under', n: number, x: any) => (x ? <Price leg={propLeg(l, base, P, g, s, { b: x.b, l: n, a: x.a })} /> : <span className="dim">–</span>);
-  return <Card t="Prices" className="noflip prc" r={<span className="xs dim">{ago(Math.max(...(prop ? prop.books : d.alts).map((b: any) => b.ts)))}</span>}>
-    {prop && <><table className="tight"><thead><tr><th>Book</th><th>Line</th><th>Over</th><th>Under</th></tr></thead><tbody>{prop.books.map((b: any) => <tr key={b.b}><td><Book b={b.b} /> <span className="sm">{b.b}</span></td><td><button onClick={() => setLine(b.l)} title="Use this line"><b>{b.l}</b></button>{b.l0 != null && b.l0 !== b.l && <span className={`xs ${b.l > b.l0 ? 'good' : 'bad'}`}> {b.l > b.l0 ? '▲' : '▼'} {b.l0}</span>}</td><td>{b.o != null ? <Price leg={{ ...L('over', b), book: null }} /> : <span className="xs dim" title="This feed gives the line without a price">line only</span>}</td><td>{b.u != null ? <Price leg={{ ...L('under', b), book: null }} /> : '–'}</td></tr>)}</tbody></table>
-      <div className="pad" style={{ borderTop: '1px solid var(--ln2)' }}><div className="kv2 sm"><span>Fair chance of over {prop.line}</span><span>{pct(prop.mkt, 1)}</span>{prop.final != null && prop.mkt != null && <><span title="Corrected for how often overs priced like this have landed this season">Adjusted for past results</span><span>{pct(prop.final, 1)}</span></>}<span>Value, over / under</span><span><span className={(prop.over?.ev ?? -1) > 0 ? 'good' : ''}>{spct(prop.over?.ev)}</span> / <span className={(prop.under?.ev ?? -1) > 0 ? 'good' : ''}>{spct(prop.under?.ev)}</span></span></div></div></>}
-    {R.length > 0 && <div className="tw alt" ref={box} style={{ maxHeight: moves ? 190 : 250 }}><table className="tight"><thead><tr><th>Every line</th><th title="How often he went over this line">Last {v.length}</th><th>Over</th><th>Under</th></tr></thead><tbody>{R.map(({ n, o, u }) => <tr key={n} data-on={n === line ? '' : undefined}><td><button className="b" onClick={() => setLine(n)} title="Use this line">{n}</button></td><td><Hit h={hit(v, n)} n={false} /></td><td>{cellP('over', n, o)}</td><td>{cellP('under', n, u)}</td></tr>)}</tbody></table></div>}
-    {moves && <div className="pad" style={{ borderTop: '1px solid var(--ln2)' }}><Lines h={130} step s={series} fmt={(x) => num(x)} tf={(t) => new Date(t).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric' })} /><div className="row wrap xs mut" style={{ marginTop: 6, gap: 14 }}>{series.map((s) => <span key={s.name} className="row" style={{ gap: 5 }}><i style={{ width: 14, height: 0, borderTop: `2px ${s.dash ? 'dashed' : 'solid'} ${s.c}` }} />{s.name}</span>)}</div></div>}
+  useEffect(() => { const b = box.current, x = b?.querySelector<HTMLElement>('[data-on]'); if (b && x) b.scrollTop = x.offsetTop - b.clientHeight / 2; }, [line, mk, !!h.d, onlyBk]);
+  const allBk = useMemo(() => {
+    const extra = [...new Set([...(d.props ?? []).flatMap((p: any) => (p.books ?? []).map((b: any) => normBook(b.b))), ...(d.alts ?? []).map((a: any) => normBook(a.b))])].filter((b) => !(BOOK_ORDER as readonly string[]).includes(b));
+    return [...BOOK_ORDER, ...extra];
+  }, [d.props, d.alts]);
+  const fBooks = onlyBk ? books.filter((b: Main) => normBook(b.b) === onlyBk) : books;
+  const fLadders = onlyBk ? ladders.filter((a: Ladder) => normBook(a.b) === onlyBk) : ladders;
+  const fPropBooks = prop ? (onlyBk ? prop.books.filter((b: any) => normBook(b.b) === onlyBk) : prop.books) : [];
+  const onlyOpts = useMemo(() => (onlyBk ? bookMarketOptions(onlyBk, mk, d.props ?? [], d.alts ?? []) : []), [onlyBk, mk, d.props, d.alts]);
+  if (!prop && !ladders.length && !allBk.length) return <Card t="Prices" className="prx"><Empty t={d.game ? (d.game.state === 'in' ? 'No live book price' : 'No price right now') : 'No upcoming game'}><p className="sm">{d.game?.state === 'in' ? 'Use the line and price boxes above to add a live bet.' : d.game?.state === 'pre' ? 'DraftKings, Unibet, Bovada and Polymarket are checked every few minutes.' : 'Closing lines stay on the chart.'}</p></Empty></Card>;
+  const g = d.game ? { id: d.game.id, start: d.game.start } : null, base = { ...prop, m: mk, line, g: d.game?.id }, L = (s: 'over' | 'under', b: any): Leg => propLeg(l, base, P, g!, s, { b: b.b, l: b.l, a: s === 'over' ? b.o : b.u }), series = prop ? [...new Set((h.d ?? []).map((x) => x.b))].map((b) => { const bk = prop.books.find((x: any) => x.b === b), p = h.d!.filter((x) => x.b === b).map((x) => [x.ts, x.l] as [number, number]); return { name: b, c: COL[b] ?? 'var(--ink3)', dash: DS[b], p: [...p, [Date.now(), bk?.l ?? p.at(-1)![1]] as [number, number]] }; }) : [], moves = series.some((s) => s.p.some((x) => x[1] !== s.p[0][1]));
+  const R = g && (fLadders.length || fBooks.length) ? [...new Set<number>([...fLadders.flatMap((a: Ladder) => a.r.map((r) => r[0])), ...fBooks.filter((b: Main) => b.o != null || b.u != null).map((b: Main) => b.l)])].sort((a, b) => a - b).map((n) => ({ n, o: realPrices('over', n, fBooks, fLadders), u: realPrices('under', n, fBooks, fLadders) })) : [], v = vals(d.logs, l, mk).slice(-20), cellP = (s: 'over' | 'under', n: number, list: any[]) => (list.length ? <span className="ladder-p">{list.map((x, i) => <span key={x.b} className={i === 0 && list.length > 1 ? 'bestp' : undefined}><Price leg={propLeg(l, base, P, g!, s, { b: x.b, l: n, a: x.a })} /></span>)}</span> : <span className="dim">–</span>);
+  const lastTs = Math.max(0, ...(prop ? prop.books : d.alts ?? []).map((b: any) => b.ts || 0));
+  return <Card t="Prices" className="noflip prc" r={lastTs > 0 ? <span className="xs dim">{ago(lastTs)}</span> : null}>
+    <div className="bkdd-tabs" style={{ padding: '0 12px 10px', margin: 0, borderBottom: '1px solid var(--ln2)' }} role="tablist" aria-label="Filter prices by provider">
+      <button type="button" role="tab" aria-selected={!onlyBk} onClick={() => setOnlyBk('')}>All</button>
+      {allBk.map((b) => <button key={b} type="button" role="tab" aria-selected={onlyBk === b} title={b} aria-label={b} onClick={() => setOnlyBk(b)}><Book b={b} iconOnly s={14} /></button>)}
+    </div>
+    {onlyBk ? <div className="bkdd-list" style={{ maxHeight: 360, padding: '8px 12px' }}>
+      {!onlyOpts.length ? <p className="sm dim" style={{ padding: '12px 2px' }}>{onlyBk} has no priced options up for {P.name} right now.</p> : onlyOpts.map((grp) => (
+        <div key={grp.m} className="bkdd-grp">
+          <div className="bkdd-gh xs"><b>{marketName(l, grp.m)}</b><span className="dim">{grp.rows.length} {grp.rows.length === 1 ? 'line' : 'lines'}</span></div>
+          <div className="bkdd-h xs dim"><span>Line</span><span className="r">Over</span><span className="r">Under</span></div>
+          {grp.rows.map((r) => (
+            <div key={r.ln} className={`bkdd-r${grp.m === mk && r.ln === line ? ' cur' : ''}`}>
+              <span className="b">{r.ln}</span>
+              <div className="r">{r.o != null ? <button type="button" className="pr pr-sm" onClick={() => onJump(grp.m, r.ln, 'over', r.o!)}>{odds(r.o)}</button> : <span className="dim">–</span>}</div>
+              <div className="r">{r.u != null ? <button type="button" className="pr pr-sm" onClick={() => onJump(grp.m, r.ln, 'under', r.u!)}>{odds(r.u)}</button> : <span className="dim">–</span>}</div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div> : <>
+      {prop && fPropBooks.length > 0 && <><table className="tight"><thead><tr><th>Book</th><th>Line</th><th>Over</th><th>Under</th></tr></thead><tbody>{fPropBooks.map((b: any) => <tr key={b.b}><td><button type="button" className="bkdd-bkbtn" title={`Show all ${b.b} options`} onClick={() => setOnlyBk(normBook(b.b))}><Book b={b.b} name s={15} /></button></td><td><button onClick={() => setLine(b.l)} title="Use this line"><b>{b.l}</b></button>{b.l0 != null && b.l0 !== b.l && <span className={`xs ${b.l > b.l0 ? 'good' : 'bad'}`}> {b.l > b.l0 ? '▲' : '▼'} {b.l0}</span>}</td><td>{b.o != null ? <Price leg={{ ...L('over', b), book: null }} /> : <span className="xs dim" title="This feed gives the line without a price">line only</span>}</td><td>{b.u != null ? <Price leg={{ ...L('under', b), book: null }} /> : '–'}</td></tr>)}</tbody></table>
+        <div className="pad" style={{ borderTop: '1px solid var(--ln2)' }}><div className="kv2 sm"><span>Fair chance of over {prop.line}</span><span>{pct(prop.mkt, 1)}</span>{prop.final != null && prop.mkt != null && <><span title="Corrected for how often overs priced like this have landed this season">Adjusted for past results</span><span>{pct(prop.final, 1)}</span></>}<span>Value, over / under</span><span><span className={(prop.over?.ev ?? -1) > 0 ? 'good' : ''}>{spct(prop.over?.ev)}</span> / <span className={(prop.under?.ev ?? -1) > 0 ? 'good' : ''}>{spct(prop.under?.ev)}</span></span></div></div></>}
+      {R.length > 0 && <div className="tw alt" ref={box} style={{ maxHeight: moves ? 190 : 250 }}><table className="tight"><thead><tr><th>Every line</th><th title="How often he went over this line">Last {v.length}</th><th>Over</th><th>Under</th></tr></thead><tbody>{R.map(({ n, o, u }) => <tr key={n} data-on={n === line ? '' : undefined}><td><button className="b" onClick={() => setLine(n)} title="Use this line">{n}</button></td><td><Hit h={hit(v, n)} n={false} /></td><td>{cellP('over', n, o)}</td><td>{cellP('under', n, u)}</td></tr>)}</tbody></table></div>}
+      {moves && <div className="pad" style={{ borderTop: '1px solid var(--ln2)' }}><Lines h={130} step s={series} fmt={(x) => num(x)} tf={(t) => new Date(t).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric' })} /><div className="row wrap xs mut" style={{ marginTop: 6, gap: 14 }}>{series.map((s) => <span key={s.name} className="row" style={{ gap: 5 }}><i style={{ width: 14, height: 0, borderTop: `2px ${s.dash ? 'dashed' : 'solid'} ${s.c}` }} />{s.name}</span>)}</div></div>}
+    </>}
   </Card>;
 }
 function Outcome({ v, line, prop, best, fair, so, model, d, l, f, mk, base }: any) {
