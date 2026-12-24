@@ -14,6 +14,8 @@ export const etDay = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone:
 const runs = new Map<string, () => Promise<void>>();
 /** Starts a job early. Says no when it is already running. */
 export const runNow = (name: string) => { const f = runs.get(name); if (!f || jobs[name].running) return false; f(); return true; };
+/** After the computer sleeps, or a host pauses the site, timers lag behind the clock. Anything overdue starts right away. */
+export const nudge = () => { const t = Date.now(); for (const [name, j] of Object.entries(jobs)) if (!j.running && j.next != null && t > j.next + 5e3) runNow(name); };
 /** Runs a job, then schedules the next run once it finishes, so runs never overlap. */
 function every(name: string, ms: () => number, fn: () => Promise<unknown>, delay = 0) {
   const j = (jobs[name] = { last: null, next: Date.now() + delay, ms: 0, error: null, running: false } as (typeof jobs)[string]);
@@ -90,7 +92,8 @@ export async function start() {
     await step("Today's prop prices", async () => { await prices(); kvSet('job:Prop prices', Date.now()); });
     loading.ready = true; bump();
   }
-  every('Scores', () => (isLive() ? 45e3 : 5 * MIN), scores);
+  setInterval(nudge, 15e3).unref();
+  every('Scores', () => (isLive() ? 30e3 : 5 * MIN), scores);
   every('Injuries', () => 10 * MIN, injuries, due('Injuries', 10 * MIN));
   every('Prop prices', () => 8 * MIN, prices, due('Prop prices', 4 * MIN));
   every('Rosters and standings', () => 12 * H, async () => { await syncTeams(); for (const l of L) await syncRosters(l); loadTeams(); loadPlayers(); bump('live'); }, due('Rosters and standings', 12 * H));

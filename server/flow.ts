@@ -23,8 +23,9 @@ const clock = (s: string | undefined) => { const p = String(s ?? '0').split(':')
 /** Things a player can be charged with from the bench, so they do not prove he was on the floor. */
 const BENCH = /technical|ejection|timeout|review|challenge|substitution/i;
 
-export function parseFlow(d: any, rows: PgRow[]): Flow | null {
-  const plays: any[] = d.plays ?? [], comp = d.header?.competitions?.[0]; if (plays.length < 50 || !comp) return null;
+/** With `on`, the game is still being played: the score so far is enough, and lineups are left for the final. */
+export function parseFlow(d: any, rows: PgRow[], on = false): Flow | null {
+  const plays: any[] = d.plays ?? [], comp = d.header?.competitions?.[0]; if (plays.length < (on ? 5 : 50) || !comp) return null;
   const home = rows.find((r) => r.home)?.team, away = rows.find((r) => !r.home)?.team; if (!home || !away) return null;
   const side = new Map(rows.map((r) => [r.player.slice(4), r]));
   const at = (p: any) => { const per = p.period?.number ?? 1; return Math.round(startOf(per) + (per <= 4 ? LEN : OT) - clock(p.clock?.displayValue)); };
@@ -46,12 +47,12 @@ export function parseFlow(d: any, rows: PgRow[]): Flow | null {
     }
   }
   // The feed's final score has to match, or nothing here can be trusted.
-  const fin = (x: string) => Number(comp.competitors.find((c: any) => c.homeAway === x).score); if (h !== fin('home') || a !== fin('away')) return null;
+  const fin = (x: string) => Number(comp.competitors.find((c: any) => c.homeAway === x).score); if (!on && (h !== fin('home') || a !== fin('away'))) return null;
   const j = plays.find((p) => /jump ?ball/i.test(p.type?.text ?? '') && (p.period?.number ?? 1) === 1 && at(p) === 0), jp = (j?.participants ?? []).slice(0, 2).map((x: any) => side.get(String(x.athlete.id))).filter(Boolean) as PgRow[];
   // The third name is the player who came up with the ball.
   const got = j?.participants?.[2] ? side.get(String(j.participants[2].athlete.id))?.team : null;
   const tip = got ? { w: got, h: jp.find((r) => r.team === home)?.player ?? null, a: jp.find((r) => r.team === away)?.player ?? null } : null;
-  return { sc, wp: wpBy.size ? wp : null, end, first, tf, tip, lead, st: { h: stints(plays, rows.filter((r) => r.home), true, at), a: stints(plays, rows.filter((r) => !r.home), false, at) } };
+  return { sc, wp: wpBy.size ? wp : null, end, first, tf, tip, lead, st: on ? { h: null, a: null } : { h: stints(plays, rows.filter((r) => r.home), true, at), a: stints(plays, rows.filter((r) => !r.home), false, at) } };
 }
 
 /**

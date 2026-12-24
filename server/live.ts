@@ -4,10 +4,11 @@ import { getJson } from './http.ts';
 import { SPORT } from './ingest.ts';
 import { db } from './db.ts';
 import { parseOdds, parseSummary, type PgRow } from './nba.ts';
+import { readNow, type Now } from './now.ts';
 import { abbr } from './teams.ts';
 import type { League } from '../shared/markets.ts';
 
-export interface LiveBox { rows: Omit<PgRow, 'jersey'>[]; ts: number; leaders?: any }
+export interface LiveBox { rows: Omit<PgRow, 'jersey'>[]; ts: number; now?: Now | null }
 export const live = new Map<string, LiveBox>();
 
 export function parseNflBox(d: any): PgRow[] {
@@ -32,5 +33,8 @@ export async function syncLive(id: string) {
   const l = id.slice(0, 3) as League, d = await getJson(`https://site.api.espn.com/apis/site/v2/sports/${SPORT[l]}/summary?event=${id.slice(4)}`, 'ESPN', { tries: 2 });
   // First seen after tip-off: pick up the pre-game line from the game page.
   const od = parseOdds(d.pickcenter); if (od) db.prepare('UPDATE games SET odds=COALESCE(odds,?) WHERE id=?').run(JSON.stringify(od), id);
-  live.set(id, { rows: l === 'NBA' ? parseSummary(d).rows : parseNflBox(d), ts: Date.now() });
+  const b = l === 'NBA' ? parseSummary(d) : null, rows = b?.rows ?? parseNflBox(d); let now: Now | null = null;
+  // The extras never stand in the way of the box score.
+  try { now = readNow(l, d, rows, b?.team ?? null); } catch (e) { console.warn(`[live] ${id}`, (e as Error).message); }
+  live.set(id, { rows, ts: Date.now(), now });
 }

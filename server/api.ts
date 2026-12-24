@@ -10,13 +10,15 @@ import * as X from './deep.ts';
 import * as Z from './tools.ts';
 import { health } from './http.ts';
 import { seasons } from './ingest.ts';
-import { etDay, jobs, loading } from './jobs.ts';
+import { etDay, jobs, loading, nudge } from './jobs.ts';
 import { live } from './live.ts';
+import { afterCmp, glance, inPlay, PLAYED, tonight, zonesOf } from './now.ts';
 import { backtest } from './model.ts';
 import { gameCheck, projectGame } from './ratings.ts';
 import { byGame, cached, closing, games, leagueGames, lines, onChange, players, season, teams, version, type Game } from './store.ts';
 
 export const api = express.Router();
+api.use((_r, _w, n) => { nudge(); n(); });
 api.use(counter); api.use(auth); api.use(oauth); api.use('/admin', admin); api.use(guard); api.use(people);
 const lg = (r: Request): League => (String(r.params.league).toUpperCase() === 'NFL' ? 'NFL' : 'NBA');
 const sn = (r: Request, l: League) => { const s = Number(r.params.season); return seasons(l).includes(s) ? s : season(l); };
@@ -46,7 +48,7 @@ api.get('/slate/:league', send(url, (r) => {
   const key = (g: Game) => (l === 'NBA' ? etDay(g.start) : g.stype === 3 ? `P${g.week}` : `W${g.week}`);
   const days = cached(`days:${l}`, () => { const m = new Map<string, { k: string; n: number; t: number; stype: number }>(); for (const g of all) { const k = key(g), x = m.get(k); if (x) { x.n++; x.t = Math.min(x.t, g.start); } else m.set(k, { k, n: 1, t: g.start, stype: g.stype }); } return [...m.values()].sort((a, b) => a.t - b.t); });
   const next = all.find((g) => g.state !== 'post' && g.start > Date.now() - 8 * 3600e3), cur = String(r.query.d ?? '') || (next ? key(next) : days.at(-1)?.k ?? '');
-  return { days, day: cur, now: next ? key(next) : null, games: all.filter((g) => key(g) === cur).map((g) => ({ ...A.gameCard(g), proj: g.state !== 'post' ? projectGame(g) : null, res: g.state === 'post' ? A.betResult(g, true) : null })) };
+  return { days, day: cur, now: next ? key(next) : null, games: all.filter((g) => key(g) === cur).map((g) => ({ ...A.gameCard(g), proj: g.state !== 'post' ? projectGame(g) : null, res: g.state === 'post' ? A.betResult(g, true) : null, now: glance(g) })) };
 }));
 api.get('/game/:id', send(url, (r) => {
   const g = games.get(String(r.params.id)); if (!g) return null;
@@ -58,8 +60,10 @@ api.get('/game/:id', send(url, (r) => {
   // Every spread and total the books hang on this game, and both teams' results this season to hold a line against.
   const lad = g.state === 'pre' ? (db.prepare('SELECT book b,j,ts FROM gl WHERE game=? ORDER BY book').all(g.id) as any[]).map((x) => ({ b: x.b, ts: x.ts, j: JSON.parse(x.j) })) : [];
   const past = (t: string) => (g.state !== 'pre' ? [] : A.teamForm(l, t, 120, g.start).filter((x) => { const y = games.get(x.id)!; return y.season === g.season && y.stype !== 1; }).map((x) => [x.pf, x.pa, Number(x.home)]));
-  return { lad, past: { home: past(g.home), away: past(g.away) }, game: { ...A.gameCard(g), refs: g.j.refs ?? [], att: g.j.att ?? null, tm: g.j.tm ?? null }, cols: tt.cols, home: side(g.home), away: side(g.away), lgZone: z.lg, h2h: h2h.sort((a, b2) => b2.start - a.start).slice(0, 8), proj: projectGame(g), res: g.state === 'post' ? A.betResult(g, true) : null, box: box(g), props: b ? { rows: b.rows.filter((x) => x.g === g.id), players: Object.fromEntries(Object.entries(b.players).filter(([, p]) => p.team === g.home || p.team === g.away)) } : null, close: propsClose };
+  return { lad, past: { home: past(g.home), away: past(g.away) }, game: { ...A.gameCard(g), refs: g.j.refs ?? [], att: g.j.att ?? null, tm: g.j.tm ?? null }, cols: tt.cols, home: side(g.home), away: side(g.away), lgZone: z.lg, h2h: h2h.sort((a, b2) => b2.start - a.start).slice(0, 8), proj: projectGame(g), res: g.state === 'post' ? A.betResult(g, true) : null, box: box(g), props: b ? { rows: b.rows.filter((x) => x.g === g.id), players: Object.fromEntries(Object.entries(b.players).filter(([, p]) => p.team === g.home || p.team === g.away)) } : null, close: propsClose, now: g.state === 'in' ? live.get(g.id)?.now ?? null : g.state === 'post' ? { cmp: afterCmp(g), flow: X.flowOf(g.id), plays: [], left: 0, z: zonesOf(g) } : null, play: g.state === 'in' || g.state === 'post' ? inPlay(g.id, l === 'NBA' ? [...PLAYED.NBA, 'stl', 'blk'] : undefined) : [] };
 }));
+/** Props of the games on now and just finished, next to where each player stands. */
+api.get('/play/:league', send(url, (r) => tonight(lg(r))));
 /** Without an account the board stops after three props, one player each. */
 const firstThree = (l: League) => { const b = A.board(l), seen = new Set<string>(), rows = [...b.rows].filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.gr).sort((x, y) => y.line - x.line).filter((x) => !seen.has(x.g) && seen.add(x.g)).slice(0, 3); return { ...b, rows, players: Object.fromEntries(rows.map((x) => [x.p, b.players[x.p]])), locked: b.rows.length - rows.length }; };
 api.get('/board/:league', send(url, (r) => ((r as any).trim ? firstThree(lg(r)) : A.board(lg(r)))));
