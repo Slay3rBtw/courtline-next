@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, LifeBuoy, ShieldCheck, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, Radio, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, LifeBuoy, ShieldCheck, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { League } from '../shared/markets.ts';
 import { Help, Notice } from './help.tsx';
@@ -11,6 +11,7 @@ import { Slip } from './slip.tsx';
 import { Strip } from './strip.tsx';
 import { Alts, Boost, Calc, Roles, Tester } from './pages/tools.tsx';
 import { Games } from './pages/games.tsx';
+import { LiveHub } from './pages/live.tsx';
 import { GamePage } from './pages/game.tsx';
 import { Props } from './pages/props.tsx';
 import { Trends } from './pages/trends.tsx';
@@ -28,7 +29,7 @@ import { Compare, Explore, Power, Refs } from './pages/research.tsx';
 
 type Item = readonly [path: string, name: string, icon: typeof Activity];
 const GROUPS: readonly (readonly [string, readonly Item[]])[] = [
-  ['Today', [['', 'Games', CalendarDays], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
+  ['Today', [['', 'Games', CalendarDays], ['live', 'Live', Radio], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
   ['Research', [['leaders', 'Players', Users], ['compare', 'Compare', Scale], ['explore', 'Explorer', ScatterChart], ['teams', 'Teams', BarChart3], ['power', 'Power ratings', TrendingUp], ['defense', 'Defense', Shield], ['refs', 'Officials', UserCheck], ['injuries', 'Injuries', HeartPulse]]],
   ['Tools', [['tester', 'Strategy tester', FlaskConical], ['alts', 'Alternate lines', Layers], ['roles', 'Role changes', ChartSpline], ['boost', 'Injury boost', Bandage], ['calc', 'Calculators', Calculator], ['model', 'What works', Activity]]],
   ['My bets', [['bets', 'My bets', ListChecks]]],
@@ -128,6 +129,7 @@ function Page({ page, seg, l }: { page: string; seg: string[]; l: League }) {
     case 'teams': return <Teams key={l} l={l} />;
     case 'team': return <TeamPage key={seg[2]} l={l} t={(seg[2] ?? '').toUpperCase()} />;
     case 'defense': return <Defense key={l} l={l} />;
+    case 'live': return <LiveHub key={l} l={l} />;
     case 'sheet': return <Sheet key={l} l={l} />;
     case 'combos': return <Combos key={l} l={l} />;
     case 'first': return <First key={l} l={l} />;

@@ -4,7 +4,7 @@ import { marketName, statValue, type League } from '../../shared/markets.ts';
 import { boot, day, mean, num, pct, seasonName, sgn, team, useApi, useHeight } from '../lib.ts';
 import { A, Card, Empty, Face, Fail, InjOf, Load, Logo, pLink, Rk, Seg, tint } from '../ui.tsx';
 import { Lines } from '../charts.tsx';
-import { axis, Faces, Floor, GameFlow, Mix, Pctl, QuarterHeat, Rotation, vis, Web } from '../viz.tsx';
+import { apart, axis, Faces, Floor, GameFlow, Mix, Pctl, QuarterHeat, Rotation, vis, Web } from '../viz.tsx';
 
 
 /* ---------- player ---------- */
@@ -56,7 +56,7 @@ export function FlowTab({ id, l, d }: any) {
 }
 /** The four things that decide most basketball games. */
 export function Factors({ d }: any) {
-  const g = d.game, S = (t: string) => { const o: Record<string, number> = {}; for (const r of d.box.rows) if (r.team === t && !r.s.dnp) for (const k of ['fgm', 'fga', 'tpm', 'ftm', 'fta', 'tov', 'oreb', 'dreb', 'ast']) o[k] = (o[k] ?? 0) + (r.s[k] ?? 0); return o; }, a = S(g.away), h = S(g.home), V = vis(team('NBA', g.away)), H = vis(team('NBA', g.home)); if (!a.fga || !h.fga) return null;
+  const g = d.game, S = (t: string) => { const o: Record<string, number> = {}; for (const r of d.box.rows) if (r.team === t && !r.s.dnp) for (const k of ['fgm', 'fga', 'tpm', 'ftm', 'fta', 'tov', 'oreb', 'dreb', 'ast']) o[k] = (o[k] ?? 0) + (r.s[k] ?? 0); return o; }, a = S(g.away), h = S(g.home), V = vis(team('NBA', g.away)), H = vis({ ...team('NBA', g.home), color: apart(team('NBA', g.away), team('NBA', g.home)) }); if (!a.fga || !h.fga) return null;
   const K: [string, string, number, number, (v: number) => string, boolean?][] = [['Shooting', 'Effective FG%: threes count one and a half', (a.fgm + a.tpm / 2) / a.fga, (h.fgm + h.tpm / 2) / h.fga, (v) => pct(v, 1)], ['Turnovers', 'Turnovers per 100 plays, lower is better', a.tov / (a.fga + 0.44 * a.fta + a.tov), h.tov / (h.fga + 0.44 * h.fta + h.tov), (v) => pct(v, 1), true], ['Offensive boards', 'Share of their own misses rebounded', a.oreb / (a.oreb + h.dreb), h.oreb / (h.oreb + a.dreb), (v) => pct(v, 1)], ['Free throws', 'Free throws made per shot taken', a.ftm / a.fga, h.ftm / h.fga, (v) => v.toFixed(2)]];
   return <section className="card"><div className="t"><h2>What decided it</h2><span className="xs dim">four factors</span></div><div style={{ padding: '4px 14px 12px' }}><div className="row sp xs b" style={{ padding: '6px 0 2px' }}><span className="row" style={{ gap: 6 }}><Logo l="NBA" t={g.away} s={18} />{g.away}</span><span className="row" style={{ gap: 6 }}>{g.home}<Logo l="NBA" t={g.home} s={18} /></span></div>{K.map(([n, tp, x, y, f, low]) => { const w = low ? x < y : x > y; return <div key={n} style={{ padding: '7px 0' }} title={tp}><div className="row sp sm"><b className={w ? '' : 'dim'}>{f(x)}</b><span className="mut">{n}</span><b className={!w ? '' : 'dim'}>{f(y)}</b></div><div className="wp" style={{ marginTop: 5, height: 7 }}><i style={{ width: `${(100 * x) / (x + y)}%`, background: V, opacity: w ? 1 : 0.4, borderRadius: '4px 0 0 4px' }} /><i style={{ flex: 1, background: H, opacity: w ? 0.4 : 1, borderRadius: '0 4px 4px 0' }} /></div></div>; })}</div></section>;
 }

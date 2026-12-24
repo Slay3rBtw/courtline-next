@@ -111,7 +111,7 @@ export function inPlay(id: string, ms?: string[]): InPlay[] {
 /** Tonight's games that are on or just ended, with their props. */
 export function tonight(l: League) {
   const now = Date.now(), a = [...games.values()].filter((g) => g.league === l && (g.state === 'in' || (g.state === 'post' && g.start > now - 20 * 3600e3))).sort((x, y) => Number(y.state === 'in') - Number(x.state === 'in') || y.start - x.start), rows = a.flatMap((g) => inPlay(g.id));
-  return { games: a.map((g) => ({ id: g.id, start: g.start, state: g.state, home: g.home, away: g.away, hs: g.hs, as: g.as, detail: g.j.detail ?? null, left: g.state === 'in' ? live.get(g.id)?.now?.left ?? null : 0 })), rows, players: Object.fromEntries([...new Set(rows.map((r) => r.p))].map((p) => { const c = cardP(p); return [p, { id: p, name: c.name, team: c.team, pos: c.pos }]; })), ts: Math.max(0, ...a.map((g) => live.get(g.id)?.ts ?? 0)) || null };
+  return { games: a.map((g) => ({ id: g.id, start: g.start, state: g.state, home: g.home, away: g.away, hs: g.hs, as: g.as, detail: g.j.detail ?? null, left: g.state === 'in' ? live.get(g.id)?.now?.left ?? null : 0, on: Object.values(live.get(g.id)?.now?.court ?? {}).flatMap((c) => c.p) })), rows, players: Object.fromEntries([...new Set(rows.map((r) => r.p))].map((p) => { const c = cardP(p); return [p, { id: p, name: c.name, team: c.team, pos: c.pos }]; })), ts: Math.max(0, ...a.map((g) => live.get(g.id)?.ts ?? 0)) || null };
 }
 /** The few things a game card has room for: who leads each side, the shape of the score, and the chance of winning. */
 export function glance(g: Game) {

@@ -1,6 +1,6 @@
 import { allow } from './allow.ts';
 import express, { type Request, type Response } from 'express';
-import type { League } from '../shared/markets.ts';
+import { statValue, type League } from '../shared/markets.ts';
 import * as A from './analytics.ts';
 import { admin, counter, enter, people } from './admin.ts';
 import { access, auth, guard } from './auth.ts';
@@ -13,7 +13,7 @@ import { health } from './http.ts';
 import { seasons } from './ingest.ts';
 import { etDay, jobs, loading, nudge } from './jobs.ts';
 import { live } from './live.ts';
-import { afterCmp, glance, inPlay, PLAYED, tonight, zonesOf } from './now.ts';
+import { afterCmp, glance, heading, inPlay, PLAYED, tonight, zonesOf } from './now.ts';
 import { backtest } from './model.ts';
 import { gameCheck, projectGame } from './ratings.ts';
 import { byGame, cached, closing, games, leagueGames, lines, onChange, players, season, teams, version, type Game } from './store.ts';
@@ -132,10 +132,11 @@ api.post('/track', express.json({ limit: '200kb' }), (r, w) => {
   const refs = Array.isArray(r.body?.refs) ? r.body.refs.slice(0, 1000) : [], out: Record<string, any> = {};
   for (const x of refs) {
     const g = games.get(String(x?.g)); if (!g) continue;
-    const e = (out[g.id] ??= { state: g.state, start: g.start, detail: g.j.detail ?? null, home: g.home, away: g.away, hs: g.hs, as: g.as, q: g.j.q ?? null, close: g.state === 'pre' ? null : g.odds?.close ?? null, final: g.state === 'post', p: {} });
+    const e = (out[g.id] ??= { state: g.state, start: g.start, detail: g.j.detail ?? null, home: g.home, away: g.away, hs: g.hs, as: g.as, q: g.j.q ?? null, close: g.state === 'pre' ? null : g.odds?.close ?? null, final: g.state === 'post', ts: live.get(g.id)?.ts ?? null, on: Object.values(live.get(g.id)?.now?.court ?? {}).flatMap((c) => c.p), p: {} });
     if (!x.p) continue;
     const pid = String(x.p), s = byGame.get(g.id)?.find((y) => y.p === pid)?.s ?? live.get(g.id)?.rows.find((y) => y.player === pid)?.s ?? null, lm = lines.get(`${g.id}|${pid}`);
-    e.p[pid] = { s: s ? slim(s) : null, official: g.stats === 2, listed: !!byGame.get(g.id)?.some((y) => y.p === pid), line: lm ? Object.fromEntries(Object.keys(lm).map((m) => { const c = closing(g.id, pid, m)!; return [m, [c.line, c.o, c.u]]; })) : {} };
+    e.p[pid] = { s: s ? slim(s) : null, official: g.stats === 2, listed: !!byGame.get(g.id)?.some((y) => y.p === pid), line: lm ? Object.fromEntries(Object.keys(lm).map((m) => { const c = closing(g.id, pid, m)!; return [m, [c.line, c.o, c.u]]; })) : {}, e: e.p[pid]?.e ?? {} };
+    if (g.state === 'in' && s && !s.dnp && typeof x.m === 'string' && !x.m.includes('.')) { const v = statValue(g.league, s, x.m), h = v == null ? null : heading(g.league, pid, x.m, v, Number(s.min) || 0, live.get(g.id)?.now?.left ?? 0); e.p[pid].e[x.m] = h == null ? null : Math.round(h * 10) / 10; }
   }
   w.json(out);
 });
