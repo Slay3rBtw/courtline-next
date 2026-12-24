@@ -18,6 +18,7 @@ for (const l of ['NBA', 'NFL'] as const) {
   const board = await add(core, `board/${l}`), people: Record<string, unknown> = {}, ids = new Set<string>(Object.keys(board.players));
   for (const u of [`upcoming/${l}`, `play/${l}`, `movers/${l}`, `trends/${l}`, `injuries/${l}`, `tags/${l}`, `lab/${l}`, `teams/${l}/${s}`, `leaders/${l}/${s}`, ...(l === 'NBA' ? [0, 5, 10, 15] : [0, 4, 6]).map((n) => `dvp/${l}/${s}/${n}`)]) await add(core, u);
   for (const x of (core[`leaders/${l}/${s}`] as any[]).sort((a, b) => (b.v.pts ?? b.v.fpts ?? b.v.recYds ?? 0) - (a.v.pts ?? a.v.fpts ?? a.v.recYds ?? 0)).slice(0, 60)) ids.add(x.id);
+  for (const x of Object.keys((core[`play/${l}`] as any).players ?? {})) ids.add(x); // everyone in tonight's games, so their names open
   await pool(games, 6, (g: string) => add(core, `game/${g}`)); await pool(boot.teams.filter((t: any) => t.league === l), 6, (t: any) => add(core, `team/${l}/${t.abbr}`));
   for (const u of [`sheet/${l}`, `firsts/${l}`, `power/${l}`, `quarters/${l}`, `refs/${l}/all`, ...boot.seasons[l].flatMap((y: number) => [`refs/${l}/${y}`, `advanced/${l}/${y}`]), ...(l === 'NBA' ? boot.teams.filter((t: any) => t.league === l).map((t: any) => `lineups/${t.abbr}`) : [])]) await add(deep, u);
   for (const u of [`foe/${l}`, `testmeta/${l}`, `boost/${l}`, `roles/${l}/${l === 'NBA' ? 5 : 3}`, `alts/${l}/${l === 'NBA' ? 'pts' : 'recYds'}`, ...['over', 'under'].map((side) => `tester/${l}?side=${side}&f=&m=`), ...START.map(([, side, f]) => `tester/${l}?side=${side}&f=${encodeURIComponent(f)}&m=`)]) await add(deep, u);
