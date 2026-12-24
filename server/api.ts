@@ -1,4 +1,4 @@
-import { weatherFor, weatherPast, weatherWeek } from './weather.ts';
+import { playerWeather, weatherFor, weatherPast, weatherWeek } from './weather.ts';
 import { fieldMap } from './field.ts';
 import { allow } from './allow.ts';
 import express, { type Request, type Response } from 'express';
@@ -85,6 +85,7 @@ api.get('/board/:league', send(url, (r) => ((r as any).trim ? firstThree(lg(r)) 
 api.get('/player/:id', send(url, (r) => { const v = A.playerView(String(r.params.id)); if (!v) return null; const lv = v.game?.state === 'in' ? live.get(v.game.id)?.rows.find((x) => x.player === r.params.id)?.s ?? null : null; return { ...v, live: lv ? slim(lv) : null }; }));
 api.get('/weather/week', fresh(async () => ({ list: (await weatherWeek()).map(({ g, w }) => ({ g: A.gameCard(g), w })), past: weatherPast() })));
 api.get('/weather/:id', fresh(async (r) => { const g = games.get(String(r.params.id)); return g ? { w: await weatherFor(g), past: weatherPast() } : null; }));
+api.get('/playerwx/:id', fresh(async (r) => { const x = await playerWeather(String(r.params.id)); return x && { ...x, g: x.g && A.gameCard(x.g) }; }));
 api.get('/fieldmap/:id', send(url, (r) => fieldMap(String(r.params.id))));
 api.get('/allow/:league/:team', send(url, (r) => allow(lg(r), String(r.params.team).toUpperCase())));
 api.get('/foe/:league', send(url, (r) => A.foe(lg(r))));

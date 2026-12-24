@@ -56,16 +56,20 @@ function Hours({ w, kick }: { w: Wx; kick: number }) {
 }
 /** What wind and cold have gone with. The row that fits this game is marked. */
 export function PastTable({ past, w }: { past: Past[]; w?: Wx | null }) {
-  const a = w?.hours[0], fits = new Set(w && w.roof !== 'indoors' && w.roof !== 'closed' && a ? [windBand(a.wind), (a.temp ?? 99) <= 32 ? 'c' : ''] : []);
+  const a = w?.hours[0], fits = new Set(w && w.roof !== 'indoors' && w.roof !== 'closed' && a ? [windBand(a.wind), (a.temp ?? 99) <= 32 ? 'c' : '', w.hours.some((h) => (h.rain ?? 0) >= 60) ? 'wet' : ''] : []);
   if (!past.some((x) => x.g)) return null;
   return <div className="wxp"><div className="tw"><table className="tight"><thead><tr><th>Outdoor games</th><th>Games</th><th>Points</th><th>Went over</th><th>Pass yards a team</th><th>Field goals made</th></tr></thead><tbody>{past.map((x) => <tr key={x.k} className={fits.has(x.k) ? 'me' : ''}><td>{x.n.replace(/(\d+) mph/, (_, v) => spd(Number(v))).replace('10 to', `${spd(10, false)} to`).replace('32°F', deg(32, true))}{fits.has(x.k) && <span className="tag wt">This game</span>}</td><td>{x.g}</td><td><b>{num(x.pts == null ? null : Math.round(x.pts * 10) / 10, 1)}</b></td><td>{pct(x.over)}</td><td>{num(x.py == null ? null : Math.round(x.py))}</td><td>{pct(x.fg)}</td></tr>)}</tbody></table></div>
-    <p className="xs dim">Finished games on file where the official schedule lists the weather at kickoff. The windy and freezing groups are small, and books already know the forecast.</p></div>;
+    <p className="xs dim">Finished games on file with the weather at kickoff, from the official schedule or the nearest airport. The windy and freezing groups are small, and books already know the forecast.</p></div>;
 }
 const Tile = ({ i, k, v, s }: { i: ReactNode; k: string; v: ReactNode; s?: ReactNode }) => <div>{i}<span><small>{k}</small><b>{v}</b>{s && <small>{s}</small>}</span></div>;
 /** The full section on a matchup page. */
 export function WeatherCard({ g }: { g: any }) {
-  settings.use(); const { d, err } = useApi<{ w: Wx | null; past: Past[] }>(`weather/${g.id}`), w = d?.w;
+  const { d, err } = useApi<{ w: Wx | null; past: Past[] }>(`weather/${g.id}`);
   if (err && !d) return null; if (!d) return <div style={{ marginBottom: 'var(--gap)' }}><Load h={280} /></div>;
+  return <WeatherView g={g} w={d.w} past={d.past} />;
+}
+export function WeatherView({ g, w, past }: { g: any; w: Wx | null; past?: Past[] }) {
+  settings.use();
   if (!w || (!w.now && !w.hours.length)) return g.state === 'pre' && g.start - Date.now() > 6 * 864e5 ? <section className="card pad wxn"><CloudSun size={20} /><span><b>Weather</b> <span className="mut">The forecast for {g.venue ?? 'this stadium'} opens about a week before kickoff.</span></span></section> : null;
   const shut = w.roof === 'indoors' || w.roof === 'closed', done = g.state === 'post', h = done ? w.hours[0] : w.now, N = notes(w), agree = w.other && w.hours[0] && Math.abs(w.other.temp - w.hours[0].temp!) <= 5 && Math.abs(w.other.wind - w.hours[0].wind!) <= 6;
   return <section className="card wxc" aria-label="Weather"><div className={`sky ${tone(h)}`}><Scene h={h ?? null} />
@@ -78,7 +82,7 @@ export function WeatherCard({ g }: { g: any }) {
       {w.hours.length ? <Hours w={w} kick={g.start} /> : <p className="pad mut">The hourly forecast opens about six days before kickoff.</p>}
       {N.length > 0 && <ul className="wn">{N.map((x) => <li key={x}>{x}</li>)}</ul>}
       {w.hours.length > 0 && <p className="xs dim ft2">{w.src === 'nws' ? `National Weather Service forecast${w.at ? `, issued ${ago(w.at)}` : ''}.` : w.src === 'kept' ? 'The last forecast before the game.' : 'From Open-Meteo.'}{w.other && ` A second forecast, Open-Meteo, ${agree ? 'agrees' : 'sees it differently'}: ${deg(w.other.temp)}, wind ${spd(w.other.wind)}${w.other.rain != null ? `, ${w.other.rain}% rain` : ''} at kickoff.`}</p>}</div>
-    {!shut && d.past && <PastTable past={d.past} w={w} />}</section>;
+    {!shut && past && <PastTable past={past} w={w} />}</section>;
 }
 /** The small form for game cards. */
 export function WxChip({ w }: { w: any }) { settings.use(); return w?.temp == null ? null : <span className="wxs">{w.sky && <SkyIcon sky={w.sky} day={!!w.day} s={15} />}{deg(w.temp)}<span><Wind size={13} />{spd(w.wind)}</span>{w.rain >= 15 && <span><Umbrella size={12} />{w.rain}%</span>}</span>; }

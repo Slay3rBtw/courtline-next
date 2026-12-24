@@ -12,6 +12,7 @@ import { BarLog, Lines, Radar, Spread, Trend } from '../charts.tsx';
 import { AssistCard, ShotCard, TY, TypeBar } from '../court.tsx';
 import { active, CLEAR, GameFilters, GQ, passes, type Extra, type Q } from '../gamefilters.tsx';
 import { FieldCard } from '../field.tsx';
+import { PlayerWeather } from '../playerweather.tsx';
 import { FaceRow, Hurt, SideList } from './mates.tsx';
 import { propLeg } from './props.tsx';
 import { KeyDefense } from './allow.tsx';
@@ -64,7 +65,7 @@ function Research({ id, l, side: rowed }: { id: string; l: League; side: boolean
   const gr = prop?.gr ?? d.grades[base], T = team(l, P.team), O = d.opp ? team(l, d.opp) : null, parts = market(l, base)!.stats, combo = parts.length > 1 && !per && st.stack, strips = st.strip ? (l === 'NBA' ? ['Min', 'Usg'] : ['Snap%']) : [];
   // Points show where the player shoots and assists show where the passes land. A stat made of both gets a switch, one court at a time.
   const mix = [parts.includes('pts') || ['dd', 'td', 'fpts'].includes(base), parts.includes('ast') || ['dd', 'td', 'fpts'].includes(base)], zones = mix[0] && mix[1] ? 'both' : mix[1] ? 'ast' : 'pts', court = zones === 'both' ? (q.z === 'ast' ? 'ast' : 'pts') : zones;
-  const field2 = l === 'NFL' && (d.zones?.pz?.some((x: number) => x) || (d.zones?.rg?.some((x: number) => x) && /QB|RB|FB/.test(P.pos))), TABS: [string, string][] = [['', 'Overview'], ['profile', 'Profile'], ...(l === 'NBA' ? [['shots', zones === 'both' ? 'Zones' : zones === 'ast' ? 'Assist zones' : 'Shooting zones'], ['floor', 'Floor time']] : field2 ? [['shots', 'Field maps']] : []) as [string, string][], ['splits', d.opp ? 'Splits and opponent' : 'Splits'], ['team', 'Role and teammates']], tab = TABS.some((t) => t[0] === q.v) ? q.v : '';
+  const field2 = l === 'NFL' && (d.zones?.pz?.some((x: number) => x) || (d.zones?.rg?.some((x: number) => x) && /QB|RB|FB/.test(P.pos))), TABS: [string, string][] = [['', 'Overview'], ['profile', 'Profile'], ...(l === 'NBA' ? [['shots', zones === 'both' ? 'Zones' : zones === 'ast' ? 'Assist zones' : 'Shooting zones'], ['floor', 'Floor time']] : [...(field2 ? [['shots', 'Field maps']] : []), ['weather', 'Weather']]) as [string, string][], ['splits', d.opp ? 'Splits and opponent' : 'Splits'], ['team', 'Role and teammates']], tab = TABS.some((t) => t[0] === q.v) ? q.v : '';
   const flt = <GameFilters q={{ ...q, w: wk }} set={set} d={d} l={l} base={base} mk={mk} line={line} so={so} all={all} x={X} shown={win.length} vals={vals} hit={hit} />;
   /* The injury report's own switch for the "without this teammate" filter. It opens this season, which is what the number beside the player is built from, and the count follows the other filters that are on. */
   const gone = q.wo ? q.wo.split(',').map(Number) : [], sans = (i: number) => { const on = gone.includes(i), rest = gone.filter((y) => y !== i && y !== ~i); return { on, n: all.filter((x) => x.sn === d.season && passes(x, { ...q, wo: [...rest, i].join(',') }, l, base, d.ranks, X)).length, flip: () => { set({ wo: (on ? rest : [...rest, i]).join(','), w: on ? (q.w === 'szn' ? '' : q.w) : 'szn' }); if (!on) { const e = document.querySelector('.work'); if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); } } }; };
@@ -117,6 +118,7 @@ function Research({ id, l, side: rowed }: { id: string; l: League; side: boolean
         <LogCard a={[...f].reverse()} l={l} mk={mk} line={line} so={so} /></>}
       {tab === 'profile' && <Profile m={mo.d} l={l} d={d} />}
       {tab === 'shots' && (l === 'NBA' ? <>{zones === 'both' && <div className="w12"><Seg label="Zones" v={court} on={(z) => set({ z: z === 'ast' ? z : '' })} o={[['pts', 'Shooting'], ['ast', 'Assists']]} /></div>}{court === 'ast' ? <AssistCard d={d} id={id} /> : <><ShotCard d={d} id={id} /><ShotTypes d={d} l={l} /></>}</> : <FieldCard d={d} />)}
+      {tab === 'weather' && <PlayerWeather d={d} mk={mk} line={line} so={so} />}
       {tab === 'floor' && <FloorTime m={mo.d} d={d} />}
       {tab === 'splits' && <><Splits d={d} l={l} mk={mk} base={base} line={line} so={so} q={q} set={(p: Q) => set({ ...p, v: '' })} /><SimilarCard d={d} l={l} mk={mk} so={so} /><KeyDefense key={`${d.opp}${base}`} l={l} opp={d.opp} pos={d.dvp?.pos ?? P.pos} base={base} side={side} home={d.home} /><Allows d={d} l={l} /></>}
       {tab === 'team' && <><Mates d={d} l={l} mk={mk} line={line} so={so} /><Role d={d} l={l} mk={mk} base={base} cur={cur} /></>}

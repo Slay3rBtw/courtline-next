@@ -4,11 +4,13 @@
  * hours are its official forecast. Open-Meteo is the second opinion there, and the only source abroad and for games already played.
  */
 import { fromWmo, type Hour, type Sky } from '../shared/sky.ts';
-import { getJson, pool } from './http.ts';
-import { byGame, cached, games, type Game } from './store.ts';
+import { getJson, getText, pool } from './http.ts';
+import { byGame, byPlayer, cached, games, players, type Game } from './store.ts';
 
 /** Where the ball is played, not where the home team lives, so games abroad and at borrowed stadiums get their own weather. */
 const PLACE: Record<string, [number, number, 'sky'?]> = {
+  // Older names in the schedule file.
+  'New Era Field': [42.774, -78.787], 'FirstEnergy Stadium': [41.506, -81.7], 'TIAA Bank Stadium': [30.324, -81.637], FedExField: [38.908, -76.864],
   'Acrisure Stadium': [40.447, -80.016], 'Allegiant Stadium': [36.091, -115.183], 'AT&T Stadium': [32.748, -97.093], 'Bank of America Stadium': [35.226, -80.853], 'Caesars Superdome': [29.951, -90.081], 'Empower Field at Mile High': [39.744, -105.02], 'EverBank Stadium': [30.324, -81.637], 'Ford Field': [42.34, -83.046], 'GEHA Field at Arrowhead Stadium': [39.049, -94.484], 'Gillette Stadium': [42.091, -71.264], 'Hard Rock Stadium': [25.958, -80.239], 'Highmark Stadium': [42.774, -78.787], 'Huntington Bank Field': [41.506, -81.7], 'Lambeau Field': [44.501, -88.062], "Levi's Stadium": [37.403, -121.97], 'Lincoln Financial Field': [39.901, -75.168], 'Lucas Oil Stadium': [39.76, -86.164], 'Lumen Field': [47.595, -122.332], 'M&T Bank Stadium': [39.278, -76.623], 'Mercedes-Benz Stadium': [33.755, -84.401], 'MetLife Stadium': [40.813, -74.074], 'Nissan Stadium': [36.166, -86.771], 'Northwest Stadium': [38.908, -76.864], 'Paycor Stadium': [39.095, -84.516], 'Raymond James Stadium': [27.976, -82.503], 'Reliant Stadium': [29.685, -95.411], 'NRG Stadium': [29.685, -95.411], 'SoFi Stadium': [33.953, -118.339], 'Soldier Field': [41.862, -87.617], 'State Farm Stadium': [33.528, -112.263], 'U.S. Bank Stadium': [44.974, -93.258],
   'Tottenham Hotspur Stadium': [51.604, -0.066], 'Wembley Stadium': [51.556, -0.28], 'Estadio Banorte': [19.303, -99.15], Bernabeu: [40.453, -3.688], 'FC Bayern Munich Stadium': [48.219, 11.625, 'sky'], 'Melbourne Cricket Ground': [-37.82, 144.983, 'sky'], 'Stade de France': [48.924, 2.36, 'sky'], 'Maracana Stadium': [-22.912, -43.23],
 };
@@ -53,6 +55,12 @@ export function metarSky(wx: string | null | undefined, cover: string | null | u
   for (const [re, sky, text] of CODES) { const x = a.find((y) => re.test(y)); if (x) { const i = sky === 'fog' || sky === 'storm' ? '' : x[0] === '-' ? 'Light ' : x[0] === '+' ? 'Heavy ' : ''; return { sky, text: i ? i + text.toLowerCase() : text }; } }
   return byCloud(cover === 'CAVOK' ? 0 : COVER[cover ?? ''] ?? null, sun);
 }
+/** The weather codes, sky cover and gust in the text of an airport report, for when a service passes the text on but leaves its own fields empty. */
+export function rawReport(raw: string | null | undefined): { wx: string; cover: string | null; gust: number | null } | null {
+  const a = (raw ?? '').split(' RMK')[0].split(' ').filter(Boolean); if (a.length < 4) return null;
+  const c = a.map((x) => /^(CLR|SKC|FEW|SCT|BKN|OVC|VV)/.exec(x)?.[1]).filter((x): x is string => !!x).sort((x, y) => COVER[y] - COVER[x])[0] ?? null, g = a.map((x) => /^(?:\d{3}|VRB)\d{2,3}G(\d{2,3})KT$/.exec(x)?.[1]).find(Boolean);
+  return { wx: a.filter((x) => /^(\+|-|VC)?(TS|SH|FZ|BL|MI|BC|DR)?(RA|SN|DZ|SG|PL|GR|GS|UP|FG|BR|HZ|FU)*$/.test(x) && !/^[+-]?$/.test(x)).join(' '), cover: c, gust: g ? Number(g) : null };
+}
 /** What the air feels like, by the weather service's own wind chill and heat index formulas. In between, it is the temperature. */
 export function feelsLike(t: number, wind: number, hum: number | null): number {
   if (t <= 50 && wind > 3) return 35.74 + 0.6215 * t - 35.75 * wind ** 0.16 + 0.4275 * t * wind ** 0.16;
@@ -70,8 +78,8 @@ const observed = (la: number, lo: number, sun: boolean) => keep(`ob:${la}:${lo}`
   }
   for (const s of st) {
     const f = ((await get(`${NWS}/stations/${s.id}/observations?limit=6`).catch(() => null))?.features ?? []) as any[], p = f.map((x) => x.properties).find((x) => val(x?.temperature) != null && val(x?.windSpeed) != null && Date.now() - Date.parse(x.timestamp) < OLD); if (!p) continue;
-    const c = val(p.temperature)!, wind = val(p.windSpeed)! * MPH, hum = val(p.relativeHumidity), cl = p.cloudLayers?.length ? Math.max(...p.cloudLayers.map((x: any) => COVER[x.amount] ?? 0)) : null, sk = nwsSky(p.presentWeather, cl, sun);
-    return { station: s.name, h: { t: Date.parse(p.timestamp), temp: F(c), feels: feelsLike(F(c), wind, hum), hum, rain: null, amt: null, wind, gust: up(val(p.windGust), (v) => v * MPH), dir: val(p.windDirection), day: sun, sky: sk?.sky ?? null, text: sk?.text ?? null } as Hour };
+    const c = val(p.temperature)!, wind = val(p.windSpeed)! * MPH, hum = val(p.relativeHumidity), cl = p.cloudLayers?.length ? Math.max(...p.cloudLayers.map((x: any) => COVER[x.amount] ?? 0)) : null, raw = rawReport(p.rawMessage), sk = raw ? metarSky(raw.wx, raw.cover, sun) : nwsSky(p.presentWeather, cl, sun);
+    return { station: s.name, h: { t: Date.parse(p.timestamp), temp: F(c), feels: feelsLike(F(c), wind, hum), hum, rain: null, amt: null, wind, gust: raw?.gust != null ? raw.gust * KN : up(val(p.windGust), (v) => v * MPH), dir: val(p.windDirection), day: sun, sky: sk?.sky ?? null, text: sk?.text ?? null } as Hour };
   }
   return null;
 });
@@ -108,12 +116,44 @@ export async function weatherFor(g: Game): Promise<Weather | null> {
 /** The short form kept with the game, for cards and notes. Only where the weather reaches the field. */
 export const brief = (w: Weather) => { const h = w.hours[0]; return w.roof === 'open' && h?.temp != null ? { temp: h.temp, wind: h.wind, gust: h.gust, rain: h.rain, dir: h.dir, sky: h.sky, text: h.text, day: h.day ? 1 : 0 } : null; };
 
+/* ---------- finished games ---------- */
+/** What an airport near the stadium measured at a finished game. `wet` is rain or snow at any point of it. */
+export interface Met { t: number; w: number; g: number | null; wet: 0 | 1 | 2; s: string }
+export interface Obs { t: number; temp: number | null; wind: number | null; gust: number | null; wx: string; in: number }
+/** The report closest to kickoff, and whether it rained (1) or snowed (2) in the three and a half hours after it. Two reports or a measurable amount are needed, so a passing sprinkle is not a wet game. */
+export function atKick(a: Obs[], start: number): Omit<Met, 's'> | null {
+  const k = a.filter((o) => o.temp != null && o.wind != null && Math.abs(o.t - start) <= 75 * MIN).sort((x, y) => Math.abs(x.t - start) - Math.abs(y.t - start))[0]; if (!k) return null;
+  const d = a.filter((o) => o.t >= start - 10 * MIN && o.t <= start + 3.5 * H), snow = d.filter((o) => /SN|SG|PL/.test(o.wx)).length, rain = d.filter((o) => /RA|DZ|TS/.test(o.wx) && !/^VC\S*$/.test(o.wx)).length, sum = d.reduce((q, o) => q + o.in, 0);
+  return { t: r0(k.temp!), w: r0(k.wind!), g: k.gust == null ? null : r0(k.gust), wet: snow >= 2 ? 2 : rain >= 2 || (rain && sum >= 0.02) ? 1 : 0 };
+}
+const IEM = 'https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py', part = (t: number, n: 1 | 2) => { const d = new Date(t); return `&year${n}=${d.getUTCFullYear()}&month${n}=${d.getUTCMonth() + 1}&day${n}=${d.getUTCDate()}`; };
+/** Reads archived airport reports for finished open-air games that have none yet: once for older seasons, then only the newest games. Returns what to store. */
+export async function archive(s: number): Promise<{ id: string; met: Met | null }[]> {
+  const todo = [...games.values()].filter((g) => g.league === 'NFL' && g.season === s && g.state === 'post' && !g.j.met && !g.j.nomet && Date.now() - g.start > 5 * H && roofOf(g) === 'open' && (PLACE[g.j.venue ?? '']?.[1] ?? 0) < -60 && PLACE[g.j.venue!][0] > 24.5), at = new Map<string, string[]>(); if (!todo.length) return [];
+  for (const g of todo) if (!at.has(g.j.venue)) { const [la, lo] = PLACE[g.j.venue]; at.set(g.j.venue, (await point(la, lo).catch(() => null))?.st.map((x) => x.id).filter((x) => /^K[A-Z]{3}$/.test(x)).slice(0, 2).map((x) => x.slice(1)) ?? []); }
+  const by = new Map<string, Obs[]>(), T = todo.map((g) => g.start), names = [...new Set([...at.values()].flat())], num = (x: string) => (x === '' || x == null ? null : Number(x));
+  for (let i = 0; i < names.length; i += 12) {
+    const text = await (await getText(`${IEM}?${names.slice(i, i + 12).map((x) => `station=${x}`).join('&')}&data=tmpf&data=sknt&data=gust&data=wxcodes&data=p01i${part(Math.min(...T) - 2 * H, 1)}${part(Math.max(...T) + 28 * H, 2)}&tz=Etc/UTC&format=onlycomma&latlon=no&missing=empty&trace=0.0001&report_type=3`, 'Airport archive', { tries: 2, timeout: 90000 })).text();
+    for (const l of text.split('\n').slice(1)) { const [st, when, t, w, g, wx, p] = l.split(','); if (!when) continue; const kn = num(w), gu = num(g); (by.get(st) ?? by.set(st, []).get(st)!).push({ t: Date.parse(`${when.replace(' ', 'T')}Z`), temp: num(t), wind: kn == null ? null : kn * KN, gust: gu == null ? null : gu * KN, wx: wx ?? '', in: num(p) ?? 0 }); }
+  }
+  // A game no airport can speak for is asked about for three days, then left alone.
+  return todo.flatMap((g): { id: string; met: Met | null }[] => { const st = at.get(g.j.venue) ?? []; for (const s of st) { const m = atKick(by.get(s) ?? [], g.start); if (m) return [{ id: g.id, met: { ...m, s } }]; } return st.some((s) => by.get(s)?.length) && Date.now() - g.start > 72 * H ? [{ id: g.id, met: null }] : []; });
+}
+/** Temperature and wind of a finished game: the official schedule first, the airport where that has nothing. */
+export const kicked = (g: Game): { temp: number | null; wind: number | null; wet: 0 | 1 | 2 | null } => { const m = g.j.met as Met | undefined; return { temp: g.j.temp ?? m?.t ?? null, wind: g.j.wind ?? m?.w ?? null, wet: m?.wet ?? null }; };
 /** What wind and cold have gone with in the games on file: outdoor finals with a kickoff reading in the official schedule file. */
 export const weatherPast = () => cached('wx:past', () => {
-  const a = [...games.values()].filter((g) => g.league === 'NFL' && g.state === 'post' && g.stats === 2 && g.stype !== 1 && g.j.temp != null && g.j.wind != null && g.hs != null && roofOf(g) === 'open').map((g) => { let py = 0, fm = 0, fa = 0; for (const x of byGame.get(g.id) ?? []) { py += x.s.passYds ?? 0; fm += x.s.fgm ?? 0; fa += x.s.fga ?? 0; } const tot = g.odds?.close?.total ?? null, pts = g.hs! + g.as!; return { w: g.j.wind as number, t: g.j.temp as number, pts, py: py / 2, fm, fa, ou: tot == null || pts === tot ? null : pts > tot ? 1 : 0 }; });
+  const a = [...games.values()].filter((g) => g.league === 'NFL' && g.state === 'post' && g.stats === 2 && g.stype !== 1 && kicked(g).temp != null && kicked(g).wind != null && g.hs != null && roofOf(g) === 'open').map((g) => { let py = 0, fm = 0, fa = 0; for (const x of byGame.get(g.id) ?? []) { py += x.s.passYds ?? 0; fm += x.s.fgm ?? 0; fa += x.s.fga ?? 0; } const tot = g.odds?.close?.total ?? null, pts = g.hs! + g.as!; const k = kicked(g); return { w: k.wind!, t: k.temp!, wet: k.wet, pts, py: py / 2, fm, fa, ou: tot == null || pts === tot ? null : pts > tot ? 1 : 0 }; });
   const row = (k: string, n: string, b: typeof a) => { const ou = b.filter((x) => x.ou != null), av = (f: (x: (typeof a)[number]) => number) => (b.length ? b.reduce((q, x) => q + f(x), 0) / b.length : null), fa = b.reduce((q, x) => q + x.fa, 0); return { k, n, g: b.length, pts: av((x) => x.pts), py: av((x) => x.py), over: ou.length ? ou.reduce((q, x) => q + x.ou!, 0) / ou.length : null, fg: fa ? b.reduce((q, x) => q + x.fm, 0) / fa : null }; };
-  return [row('w0', 'Wind under 10 mph', a.filter((x) => x.w < 10)), row('w1', 'Wind 10 to 14 mph', a.filter((x) => x.w >= 10 && x.w < 15)), row('w2', 'Wind 15 mph or more', a.filter((x) => x.w >= 15)), row('c', 'Freezing, 32°F or colder', a.filter((x) => x.t <= 32)), row('all', 'All outdoor games', a)];
+  return [row('w0', 'Wind under 10 mph', a.filter((x) => x.w < 10)), row('w1', 'Wind 10 to 14 mph', a.filter((x) => x.w >= 10 && x.w < 15)), row('w2', 'Wind 15 mph or more', a.filter((x) => x.w >= 15)), row('c', 'Freezing, 32°F or colder', a.filter((x) => x.t <= 32)), row('wet', 'Rain or snow', a.filter((x) => x.wet)), row('all', 'All outdoor games', a)];
 });
 
 /** Every game of the coming week with its weather, soonest first. */
 export async function weatherWeek(): Promise<{ g: Game; w: Weather | null }[]> { const a = [...games.values()].filter((g) => g.league === 'NFL' && (g.state === 'in' || (g.state === 'pre' && g.start > Date.now() - 3 * H && g.start < Date.now() + 8 * 24 * H))).sort((x, y) => x.start - y.start), w = await pool(a, 4, weatherFor); return a.map((g, i) => ({ g, w: w[i] })); }
+/** A player's next game with its weather, and the weather of every finished game in it: [open air, temperature, wind, 1 for rain or 2 for snow]. */
+export async function playerWeather(id: string) {
+  const p = players.get(id); if (p?.league !== 'NFL') return null;
+  const g = [...games.values()].filter((x) => x.league === 'NFL' && (x.state === 'pre' || x.state === 'in') && (x.home === p.team || x.away === p.team)).sort((a, b) => a.start - b.start)[0] ?? null, log: Record<string, [number, number | null, number | null, number | null]> = {};
+  for (const x of byPlayer.get(id) ?? []) { if (x.g.state !== 'post') continue; const r = roofOf(x.g); const k = kicked(x.g); if (r !== 'undecided') log[x.g.id] = r === 'open' ? [1, k.temp, k.wind, k.wet] : [0, null, null, null]; }
+  return { g, w: g ? await weatherFor(g) : null, log };
+}

@@ -9,7 +9,7 @@ export const PREVIEW = import.meta.env?.MODE === 'preview';
 export let taken = 0; const snap = new Map<string, unknown>(), pics = new Map<string, string>(), packs = new Map<string, Promise<void>>();
 const pack = (f: string) => { let p = packs.get(f); if (!p) { p = fetch(f).then((r) => r.json()).then((d) => { for (const [k, v] of Object.entries(d)) snap.set(k, v); }); packs.set(f, p); } return p; };
 export async function loadPreview() { await Promise.all([pack('core.json'), fetch('pictures.json').then((r) => r.json()).then((d) => { for (const [k, v] of Object.entries<string>(d)) pics.set(k, URL.createObjectURL(new Blob([Uint8Array.from(atob(v), (c) => c.charCodeAt(0))], { type: 'image/webp' }))); })]); taken = snap.get('taken') as number; }
-async function fromSnap(u: string) { const m = /^(player|shots|assists|more|fieldmap)\/(NBA|NFL):\d*(\d)/.exec(u); if (m) await pack(`players-${m[2].toLowerCase()}-${m[3]}.json`); else if (!snap.has(u)) await pack('deep.json'); if (!snap.has(u)) throw new Error('This page is not part of the preview. The full site has it'); return snap.get(u); }
+async function fromSnap(u: string) { const m = /^(player|shots|assists|more|fieldmap|playerwx)\/(NBA|NFL):\d*(\d)/.exec(u); if (m) await pack(`players-${m[2].toLowerCase()}-${m[3]}.json`); else if (!snap.has(u)) await pack('deep.json'); if (!snap.has(u)) throw new Error('This page is not part of the preview. The full site has it'); return snap.get(u); }
 
 /* ---------- data ---------- */
 let ver = 0; const subs = new Set<() => void>();

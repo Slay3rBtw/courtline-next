@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { compass, fromWmo, windBand } from '../shared/sky.ts';
+import { apartBy, compass, fromWmo, KINDS, type Played, windBand } from '../shared/sky.ts';
 process.env.DB_FILE = `${mkdtempSync(`${tmpdir()}/cl-`)}/t.db`;
-const { feelsLike, hourly, metarSky, nwsSky, offset, roofOf, sunUp } = await import('../server/weather.ts');
+const { atKick, feelsLike, hourly, metarSky, nwsSky, offset, rawReport, roofOf, sunUp } = await import('../server/weather.ts');
 
 test('a forecast that covers several hours is spread over each of them', () => {
   const m = hourly({ values: [{ validTime: '2026-12-25T01:00:00+00:00/PT3H', value: 10 }, { validTime: '2026-12-25T04:00:00+00:00/P1DT1H', value: 7 }] }), t = Date.UTC(2026, 11, 25, 1), H = 3600e3;
@@ -26,3 +26,17 @@ test('airport reports are read by their codes', () => {
   assert.deepEqual(metarSky('VCTS', 'CLR', true), { sky: 'clear', text: 'Sunny' }); assert.deepEqual(metarSky(undefined, 'BKN', false), { sky: 'cloud', text: 'Mostly cloudy' }); assert.equal(metarSky(null, null, true), null);
 });
 test('feels like follows the official wind chill and heat index tables', () => { assert.equal(Math.round(feelsLike(30, 20, 50)), 17); assert.equal(Math.round(feelsLike(0, 15, 50)), -19); assert.equal(Math.round(feelsLike(90, 5, 70)), 106); assert.equal(feelsLike(65, 20, 50), 65); assert.equal(feelsLike(40, 2, 50), 40); });
+test('a finished game takes the airport report nearest to kickoff, and one sprinkle is not a wet game', () => {
+  const K = Date.UTC(2026, 11, 20, 18), at = (m: number, wx = '', o = {}) => ({ t: K + m * 60e3, temp: 40, wind: 10, gust: null, wx, in: 0, ...o });
+  assert.deepEqual(atKick([at(-66, '', { temp: 30 }), at(-6, '', { temp: 41.4, wind: 12.6, gust: 20 }), at(54, '-RA')], K), { t: 41, w: 13, g: 20, wet: 0 }); assert.equal(atKick([at(-6), at(54, '-RA'), at(114, 'RA BR')], K)!.wet, 1); assert.equal(atKick([at(-6), at(54, '+RA', { in: 0.1 })], K)!.wet, 1);
+  assert.equal(atKick([at(-6, '-SN'), at(54, '-SN'), at(114, '-RA')], K)!.wet, 2); assert.equal(atKick([at(-6), at(260, 'RA'), at(320, 'RA')], K)!.wet, 0, 'rain after the game does not count'); assert.equal(atKick([at(-90)], K), null); assert.equal(atKick([at(0, '', { temp: null })], K), null);
+});
+test('games are sorted by weather, and a roof takes wind and cold out of it', () => {
+  const g = (o: Partial<Played>): Played => ({ open: true, temp: 50, wind: 10, wet: 0, ...o }), of = (w: Played) => KINDS.filter((k) => k.is(w)).map((k) => k.k).join(' ');
+  assert.equal(of(g({})), 'out w1 t2 dry'); assert.equal(of(g({ temp: 32, wind: 15, wet: 2 })), 'out w2 t0 wet'); assert.equal(of(g({ temp: null, wind: null, wet: null })), 'out'); assert.equal(of(g({ open: false, wind: 20, temp: 20, wet: 1 })), 'in');
+  assert.equal(apartBy(g({}), g({ wind: 15 })), 1); assert.equal(apartBy(g({}), g({ temp: 74 })), 2); assert.equal(apartBy(g({}), g({ open: false })), null); assert.equal(apartBy(g({ open: false }), g({ open: false })), 0); assert.equal(apartBy(g({}), g({ temp: null })), null); assert.equal(apartBy(g({}), g({ wet: 1 })), 0.5);
+});
+test('the text of a report is enough when the fields are empty', () => {
+  assert.deepEqual(rawReport('KPHL 240808Z 16013G26KT 4SM +RA BR SCT011 BKN017 OVC034 17/16 A2985 RMK AO2 PK WND 14026/0805 P0006'), { wx: '+RA BR', cover: 'OVC', gust: 26 });
+  assert.deepEqual(rawReport('KDEN 240753Z 00000KT 10SM CLR M08/M12 A3010 RMK AO2 SNE22'), { wx: '', cover: 'CLR', gust: null }); assert.equal(rawReport(''), null);
+});

@@ -9,3 +9,14 @@ const PTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass = (d: number | null) => (d == null ? '' : PTS[Math.round((((d % 360) + 360) % 360) / 45) % 8]);
 /** What the wind row of the history table applies to this game. */
 export const windBand = (w: number | null) => (w == null ? null : w < 10 ? 'w0' : w < 15 ? 'w1' : 'w2');
+
+/** The weather one game was played in. `open` is false under a roof, where wind and temperature do not count. */
+export interface Played { open: boolean; temp: number | null; wind: number | null; /** 1 for rain, 2 for snow, 0 for dry, null when nobody measured it. */ wet: 0 | 1 | 2 | null }
+/** Kinds of weather a player's games are sorted into. A game can be in more than one. */
+export const KINDS: { k: string; is: (w: Played) => boolean }[] = [
+  { k: 'in', is: (w) => !w.open }, { k: 'out', is: (w) => w.open }, ...[['w0', 0, 10], ['w1', 10, 15], ['w2', 15, 999]].map(([k, a, b]) => ({ k: String(k), is: (w: Played) => w.open && w.wind != null && w.wind >= Number(a) && w.wind < Number(b) })),
+  ...[['t0', -99, 33], ['t1', 33, 50], ['t2', 50, 70], ['t3', 70, 199]].map(([k, a, b]) => ({ k: String(k), is: (w: Played) => w.open && w.temp != null && w.temp >= Number(a) && w.temp < Number(b) })),
+  { k: 'dry', is: (w) => w.open && w.wet === 0 }, { k: 'wet', is: (w) => w.open && !!w.wet },
+];
+/** How far apart two games are in weather: 1 is five miles an hour of wind or twelve degrees, and one wet game against a dry one adds a half. Null when they can't be compared. */
+export const apartBy = (a: Played, b: Played): number | null => (a.open !== b.open ? null : !a.open ? 0 : a.temp == null || a.wind == null || b.temp == null || b.wind == null ? null : Math.max(Math.abs(a.wind - b.wind) / 5, Math.abs(a.temp - b.temp) / 12) + (a.wet != null && b.wet != null && !a.wet !== !b.wet ? 0.5 : 0));
