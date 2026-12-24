@@ -36,6 +36,9 @@ if (!kvGet('fix.bovadaThrees')) {
   db.exec("DELETE FROM lines WHERE book='Bovada' AND market LIKE '%pts'; DELETE FROM hist WHERE book='Bovada' AND market LIKE '%pts'; DELETE FROM alts WHERE book='Bovada'");
   kvSet('fix.bovadaThrees', 1);
 }
+let lastId = 0;
+/** A number no other copy of the site will hand out, so rows made on two servers never collide. Later ones are always higher. */
+export const newId = () => (lastId = Math.max(lastId + 1, Date.now() * 1000 + Math.floor(Math.random() * 1000)));
 export function tx<T>(fn: () => T): T {
   db.exec('BEGIN');
   try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }

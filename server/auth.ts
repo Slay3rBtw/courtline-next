@@ -2,7 +2,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { db, kvGet, kvSet } from './db.ts';
+import { db, kvGet, kvSet, newId } from './db.ts';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT, hash TEXT, created INT, data TEXT);
@@ -35,7 +35,9 @@ const blank = hashPw(randomBytes(12).toString('hex'));
 
 export const https = (r: Request) => r.secure || r.headers['x-forwarded-proto'] === 'https';
 export const cookies = (r: Request) => Object.fromEntries(String(r.headers.cookie ?? '').split(';').map((x) => { const i = x.indexOf('='); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }));
-export const put = (r: Request, w: Response, k: string, v: string, ms: number) => w.append('Set-Cookie', `${k}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(ms / 1000)}${https(r) ? '; Secure' : ''}`);
+export const put = (r: Request, w: Response, k: string, v: string, ms: number) => w.append('Set-Cookie', `${k}=${v}; Path=/; HttpOnly; ${https(r) ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax'}; Max-Age=${Math.floor(ms / 1000)}`);
+/** False when another website sent this change. The cookies also work inside Google AI Studio's frame, so they cannot stop that by themselves. */
+export const sameSite = (r: Request) => { if (['GET', 'HEAD', 'OPTIONS'].includes(r.method) || !r.headers.origin) return true; try { return new URL(r.headers.origin).host === String(r.headers['x-forwarded-host'] ?? r.headers.host ?? '').split(',')[0].trim(); } catch { return false; } };
 export function userOf(r: Request): User | null {
   const t = cookies(r).cl_s; if (!t) return null;
   const now = Date.now(), u = db.prepare('SELECT u.id,u.email,u.name,u.role,s.seen FROM sessions s JOIN users u ON u.id=s.user WHERE s.id=? AND s.exp>? AND u.off=0').get(sha(t), now) as (User & { seen: number | null }) | undefined;
@@ -60,7 +62,18 @@ function finishLink(r: Request, w: Response, user: number) {
   db.prepare('INSERT OR IGNORE INTO idents VALUES(?,?,?,?)').run(x.p, x.sub, user, Date.now()); links.delete(cookies(r).cl_l); put(r, w, 'cl_l', '', 0);
 }
 /** Makes an account. `hash` is null for people who joined with Google, Apple or Discord. */
-export const addUser = (email: string, name: string, hash: string | null) => Number(db.prepare('INSERT INTO users(email,name,hash,created,data) VALUES(?,?,?,?,?)').run(email, name, hash, Date.now(), '{}').lastInsertRowid);
+export const addUser = (email: string, name: string, hash: string | null) => Number(db.prepare('INSERT INTO users(id,email,name,hash,created,data) VALUES(?,?,?,?,?,?)').run(newId(), email, name, hash, Date.now(), '{}').lastInsertRowid);
+/** The owner's account, from ADMIN_EMAIL and ADMIN_PASSWORD, for hosts without a command line. Emails are not verified, so whoever holds that address without being an admin loses it. An account that is already an admin is left alone, password included. */
+export async function ownerAccount() {
+  const email = cleanEmail(process.env.ADMIN_EMAIL), pw = process.env.ADMIN_PASSWORD ?? ''; if (!email || !pw) return;
+  if (pw.length < 8) { console.warn('ADMIN_PASSWORD needs at least 8 characters'); return; }
+  const role = () => (db.prepare('SELECT id,role FROM users WHERE email=?').get(email) as { id: number; role: string | null } | undefined); if (role()?.role === 'admin') return;
+  const hash = await hashPw(pw), u = role(), id = u?.id ?? addUser(email, 'Admin', hash);
+  if (u) for (const t of ['sessions', 'idents']) db.prepare(`DELETE FROM ${t} WHERE user=?`).run(id);
+  db.prepare("UPDATE users SET role='admin',off=0,hash=? WHERE id=?").run(hash, id);
+}
+/** Reads the site's settings again after they were replaced from outside. */
+export const readSite = () => { Object.assign(site, { free: 3, signups: true, notice: null }, kvGet<Partial<Site>>('site')); };
 export const dropUser = (id: number) => { db.prepare('DELETE FROM helpmsg WHERE help IN (SELECT id FROM help WHERE user=?)').run(id); for (const [t, c] of [['help', 'user'], ['sessions', 'user'], ['idents', 'user'], ['users', 'id']]) db.prepare(`DELETE FROM ${t} WHERE ${c}=?`).run(id); };
 /** Everything the browser may know about its own account. */
 export const mine = (u: User) => { const h = db.prepare('SELECT hash IS NOT NULL pw FROM users WHERE id=?').get(u.id) as { pw: number }; return { id: u.id, name: u.name, email: u.email, admin: u.role === 'admin', pw: !!h.pw, via: (db.prepare('SELECT provider FROM idents WHERE user=? ORDER BY 1').all(u.id) as { provider: string }[]).map((x) => x.provider) }; };
@@ -116,7 +129,7 @@ setInterval(() => { for (const [k, x] of tries) if (Date.now() - x.t > WAIT) tri
 export const auth = express.Router();
 const body = express.json({ limit: '20kb' }), no = (w: Response, code: number, error: string, field?: string) => { w.status(code).json({ error, field }); };
 const me = (r: Request, w: Response) => { const u = userOf(r); (r as any).user = u; return u ? { user: mine(u) } : { user: null, free: site.free, left: leftOf(visitor(r, w).seen), resets: newDay() }; };
-auth.use((_r, w, n) => { w.setHeader('Cache-Control', 'no-store'); n(); });
+auth.use((r, w, n) => { w.setHeader('Cache-Control', 'no-store'); if (!sameSite(r)) return no(w, 403, 'Cross-origin request blocked'); n(); });
 auth.get('/me', (r, w) => { w.json(me(r, w)); });
 auth.post('/auth/signup', body, async (r, w) => {
   const email = cleanEmail(r.body?.email), pw = String(r.body?.password ?? ''), name = String(r.body?.name ?? '').trim().slice(0, 60), ip = `s${r.ip}`;
