@@ -7,6 +7,7 @@ import { loadBets, saveBets } from '../backup.ts';
 import { inSeason } from '../festive.tsx';
 import { bets, cash, FRESH, help, odds, PREVIEW, settings, views } from '../lib.ts';
 import { A, Card, Seg, Switch } from '../ui.tsx';
+import { DegSeg } from '../weather.tsx';
 import { COL } from './props.tsx';
 
 const R = ({ n, h, children }: { n: string; h: ReactNode; children?: ReactNode }) => <div className="setl"><div><b>{n}</b><span>{h}</span></div>{children}</div>;
@@ -33,6 +34,7 @@ export function SettingsPage() {
       {inSeason() && <R n="Christmas touch" h="Lights, a hat on the logo and a little snow, until 6 January"><Seg label="Christmas touch" v={s.xmas === false ? 'off' : 'on'} on={(v) => up({ xmas: v === 'on' })} o={yes} /></R>}</div></Card>
     <Card t="Odds and wagers" w="w6 fillh"><div className="setb">
       <R n="Odds" h="How prices are written"><Seg label="Odds" v={s.odds} on={(odds) => up({ odds })} o={[['us', 'American'], ['dec', 'Decimal']]} /></R>
+      <R n="Weather" h="For the NFL weather pages"><DegSeg /></R>
       <R n="Currency" h="Used for wagers and profit"><Seg label="Currency" v={s.cur} on={(cur) => up({ cur })} o={['₹', '$', '€', '£', 'C$', 'A$'].map((c) => [c, c] as [string, string])} /></R>
       <R n="Wagers" h="How the slip asks for your stake"><Seg label="Wagers" v={s.wager} on={(wager) => up({ wager })} o={[['money', `Amount in ${s.cur}`], ['unit', 'Units']]} /></R>
       {s.wager === 'unit' ? <R n="Unit size" h="What one unit is worth"><span className="row"><b>{s.cur}</b><Num n="Unit size" v={s.unit} on={(unit) => up({ unit })} /></span></R> : <R n="Usual wager" h="What the slip starts with"><span className="row"><b>{s.cur}</b><Num n="Usual wager" v={s.amt} on={(amt) => up({ amt })} /></span></R>}

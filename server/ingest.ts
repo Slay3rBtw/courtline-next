@@ -17,7 +17,9 @@ const now = () => Date.now();
 export const currentSeason = (l: League, d = new Date()) => (l === 'NBA' ? (d.getUTCMonth() >= 8 ? d.getUTCFullYear() + 1 : d.getUTCFullYear()) : d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1);
 const KEEP = Math.max(1, Number(process.env.SEASONS || 3));
 /** Raised when finished games need reading again because more is taken from them. */
-const NBA_V = 3, NFL_V = 2;
+const NBA_V = 3;
+/** Raised when the NFL stats hold more than before, so every season is read again once. */
+export const NFL_V = 3;
 export const seasons = (l: League) => Array.from({ length: KEEP }, (_, i) => currentSeason(l) - i);
 
 const q = {

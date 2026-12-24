@@ -53,13 +53,13 @@ export function GamePick({ l, v, on, games }: { l: League; v: string; on: (v: st
   const put = (ids: string[], add: boolean) => { const s = new Set(a.filter((x) => !ids.includes(x))); if (add) ids.forEach((x) => s.add(x)); on([...s].join(',')); }, Ck = () => <span className="ck"><Check size={11} strokeWidth={3.5} /></span>;
   return <Pop on={a.length > 0} label={!nm.length ? 'All games' : nm.length < 3 ? nm.join(', ') : `${nm[0]} +${nm.length - 1}`}><button className="op" role="menuitemcheckbox" aria-checked={!a.length} onClick={() => on('')}><Ck />All games</button>
     {[...by].map(([k, x]) => { const n = x.filter((g) => a.includes(g.id)).length, st = n === x.length ? true : n ? 'mixed' : false; return <div key={k} role="group" aria-label={k}><button className="op dayop" role="menuitemcheckbox" aria-checked={st} onClick={() => put(x.map((g) => g.id), st !== true)}><Ck /><b className="gr">{k}</b><span className="dim sm">{x.length} {x.length === 1 ? 'game' : 'games'}</span></button>
-      {x.map((g) => <button key={g.id} className="op sub1" role="menuitemcheckbox" aria-checked={a.includes(g.id)} onClick={() => put([g.id], !a.includes(g.id))}><Ck /><span className="gr row"><Logo l={l} t={g.away} s={18} />{g.away} at <Logo l={l} t={g.home} s={18} />{g.home}</span><span className="dim sm">{time(g.start)}</span></button>)}</div>; })}</Pop>;
+      {x.map((g) => <button key={g.id} className="op sub1" role="menuitemcheckbox" aria-checked={a.includes(g.id)} onClick={() => put([g.id], !a.includes(g.id))}><Ck /><span className="gr row"><Logo l={l} t={g.away} s={18} />{g.away} <i className="at">@</i><Logo l={l} t={g.home} s={18} />{g.home}</span><span className="dim sm">{time(g.start)}</span></button>)}</div>; })}</Pop>;
 }
 export const Switch = ({ on, set, children, title }: { on: boolean; set: (v: boolean) => void; children: ReactNode; title?: string }) => <button className="sw" aria-pressed={on} title={title} onClick={() => set(!on)}><i />{children}</button>;
 /** Keeps the selected item of a scrolling row in view. */
 export function useReveal(k: string) { const r = useRef<HTMLDivElement>(null); useEffect(() => { const e = r.current, x = e?.querySelector<HTMLElement>('[aria-pressed=true]'); if (e && x) e.scrollLeft = x.offsetLeft - e.offsetLeft - (e.clientWidth - x.offsetWidth) / 2; }, [k]); return r; }
 export const Chip = ({ on, children, ...p }: { on: boolean; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button className="chip" aria-pressed={on} {...p}>{children}</button>;
-export const BK: Record<string, string> = { DraftKings: 'DK', Unibet: 'UNI', Bovada: 'BOV' };
+export const BK: Record<string, string> = { DraftKings: 'DK', Unibet: 'UNI', Bovada: 'BOV', 'Consensus (nflverse)': 'AVG' };
 const BC: Record<string, [string, string]> = { DraftKings: ['#61b510', '#0b1403'], Unibet: ['#147b45', '#fff'], Bovada: ['#cc0000', '#fff'] };
 export const Book = ({ b }: { b: string }) => <span className="bk" title={b} style={BC[b] ? ({ '--bc': BC[b][0], '--bi': BC[b][1] } as React.CSSProperties) : undefined}>{BK[b] ?? b}</span>;
 

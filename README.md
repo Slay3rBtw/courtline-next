@@ -59,7 +59,8 @@ A missing number shows as a dash. Nothing is estimated to fill a gap, and projec
 | Player prop lines: DraftKings opening, current and closing | ESPN odds feed | 8 minutes |
 | Player prop lines with alternates | Unibet (Kambi), Bovada | 8 minutes |
 | NFL weekly stats, play-by-play, snap counts, tracking stats | nflverse (official data) | 4 hours |
-| Kickoff weather | Open-Meteo | 2 hours |
+| Weather at the stadium now | Airport reports from the US Aviation Weather Center, then the National Weather Service | 6 minutes while a page is open |
+| NFL game forecast, hour by hour | US National Weather Service, with Open-Meteo beside it and for games abroad | 30 minutes |
 
 These are public feeds without a contract. If one changes or blocks requests, that part goes blank and `/status` says so.
 
@@ -67,6 +68,8 @@ These are public feeds without a contract. If one changes or blocks requests, th
 
 - **Props**: every prop as a heat table with hit rates, matchup grade, streak, projection, defense and pace ranks, shot spots and value. 98 NBA and 74 NFL filters in one row of menus: hit rates over seven windows, price, averages, role, matchup, the opponent's rank in every defensive stat, shot zone and shot type (season or recent games), shot profile, game and injuries. They live in the address bar and can be saved.
 - **Player research**: chart against the real closing lines, a filter panel (suggested, opponent ranks, splits, stats) with search, sliders and any number of games, up to 14 teammates in or out, the full roster of either team down the left side, an injury report for both teams with dates and details, real prices from every book at whatever line you pick (with a clearly marked fair-odds estimate where no book prices it), matchup radar, shot zones, splits, similar players and roles. Use the left and right arrow keys to change player, Shift with up and down to change stat.
+- **NFL weather**: every game page shows the stadium now, the four hours from kickoff, the roof, and what wind and cold have gone with before. `/nfl/weather` has the whole week.
+- **NFL field maps**: tap a zone or a gap to see what the player does there, what the next defense allows there with its rank, game by game, its worst days and who else gets the ball there.
 - **Christmas touch**: lights, a hat on the logo and light snow from 1 December to 6 January. Turn it off in Settings.
 - **Key defense**: what the next opponent allows on the chosen prop, overall and to each position, with average, league average and rank for the season, the last few games or at that venue. Includes what drives the stat, quarters and halves, how overs landed against them, and who faced them lately.
 - **Player profile**: percentiles against regulars at the same position, scoring make-up, shooting zones (the player, the opponent's defense, or both together), assist zones (where the player's assists turn into baskets, who scores them, and how many the opponent allows from each spot) or NFL field maps, minutes and score with the player on the floor, first baskets.

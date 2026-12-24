@@ -409,7 +409,7 @@ function similar(id: string, opp: string) {
     const q = players.get(pid)!; if (pid === id || q.team === opp || posGroup(q) !== posGroup(me)) continue;
     const dist = Math.sqrt(v.reduce((a, x, i) => a + ((x - mine[i]) / Math.max(1.5, Math.abs(mine[i]) * 0.5 + 1)) ** 2, 0) / v.length);
     if (dist > 1.1) continue;
-    for (const x of byPlayer.get(pid)!) if (x.opp === opp && x.g.season === s && played(x)) { const lm = lines.get(`${x.g.id}|${pid}`), c: any = {}; if (lm) for (const m of Object.keys(lm)) c[m] = closing(x.g.id, pid, m)!.line; out.push({ ...cardP(pid), tm: x.team, sim: Math.round(100 * Math.exp(-dist * 0.6)), t: x.g.start, g: x.g.id, s: { ...x.s, z: undefined, t: undefined, pz: undefined, rz: undefined, rg: undefined }, c }); }
+    for (const x of byPlayer.get(pid)!) if (x.opp === opp && x.g.season === s && played(x)) { const lm = lines.get(`${x.g.id}|${pid}`), c: any = {}; if (lm) for (const m of Object.keys(lm)) c[m] = closing(x.g.id, pid, m)!.line; out.push({ ...cardP(pid), tm: x.team, sim: Math.round(100 * Math.exp(-dist * 0.6)), t: x.g.start, g: x.g.id, s: { ...x.s, z: undefined, t: undefined, pz: undefined, px: undefined, rx: undefined, gx: undefined, rz: undefined, rg: undefined }, c }); }
   }
   return out.sort((a, b) => b.sim - a.sim || b.t - a.t).slice(0, 14);
 }

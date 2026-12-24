@@ -1,3 +1,5 @@
+import { weatherFor, weatherPast, weatherWeek } from './weather.ts';
+import { fieldMap } from './field.ts';
 import { allow } from './allow.ts';
 import express, { type Request, type Response } from 'express';
 import { statValue, type League } from '../shared/markets.ts';
@@ -31,6 +33,8 @@ const send = (key: (r: Request) => string, fn: (r: Request) => unknown) => (r: R
   const d = fn(r); if (d == null) { w.status(404).json({ error: 'Not found' }); return; }
   w.json(d);
 };
+/** For answers that come from another service on request. They keep their own time, so they are never cached by data version. */
+const fresh = (fn: (r: Request) => Promise<unknown>) => async (r: Request, w: Response) => { w.setHeader('Cache-Control', 'no-cache'); try { const d = await fn(r); if (d == null) { w.status(404).json({ error: 'Not found' }); return; } w.json(d); } catch (e) { w.status(502).json({ error: (e as Error).message }); } };
 const url = (r: Request) => encodeURIComponent(r.originalUrl);
 
 api.get('/boot', send(() => `boot-${loading.ready}`, () => ({
@@ -43,7 +47,7 @@ const box = (g: Game) => {
   const l = live.get(g.id), rows = g.stats === 2 ? (byGame.get(g.id) ?? []).map((x) => ({ ...A.cardP(x.p), team: x.team, s: slim(x.s) })) : l?.rows.map((x) => { const c = A.cardP(x.player); return { ...c, name: c.name === 'Unknown' ? x.name : c.name, team: x.team, s: slim(x.s) }; });
   return rows ? { rows, src: g.stats === 2 ? 'official' : 'live', ts: l?.ts ?? null } : null;
 };
-const slim = (s: any) => { const { z, t, pz, rz, rg, ...x } = s; return x; };
+const slim = (s: any) => { const { z, t, pz, rz, rg, px, rx, gx, ...x } = s; return x; };
 api.get('/slate/:league', send(url, (r) => {
   const l = lg(r), all = leagueGames(l, season(l)).concat(leagueGames(l, season(l) + 1)).filter((g) => g.state !== 'off');
   const key = (g: Game) => (l === 'NBA' ? etDay(g.start) : g.stype === 3 ? `P${g.week}` : `W${g.week}`);
@@ -69,6 +73,9 @@ api.get('/play/:league', send(url, (r) => tonight(lg(r))));
 const firstThree = (l: League) => { const b = A.board(l), seen = new Set<string>(), rows = [...b.rows].filter((x) => x.m === (l === 'NBA' ? 'pts' : 'recYds') && x.over && x.under && x.gr).sort((x, y) => y.line - x.line).filter((x) => !seen.has(x.g) && seen.add(x.g)).slice(0, 3); return { ...b, rows, players: Object.fromEntries(rows.map((x) => [x.p, b.players[x.p]])), locked: b.rows.length - rows.length }; };
 api.get('/board/:league', send(url, (r) => ((r as any).trim ? firstThree(lg(r)) : A.board(lg(r)))));
 api.get('/player/:id', send(url, (r) => { const v = A.playerView(String(r.params.id)); if (!v) return null; const lv = v.game?.state === 'in' ? live.get(v.game.id)?.rows.find((x) => x.player === r.params.id)?.s ?? null : null; return { ...v, live: lv ? slim(lv) : null }; }));
+api.get('/weather/week', fresh(async () => ({ list: (await weatherWeek()).map(({ g, w }) => ({ g: A.gameCard(g), w })), past: weatherPast() })));
+api.get('/weather/:id', fresh(async (r) => { const g = games.get(String(r.params.id)); return g ? { w: await weatherFor(g), past: weatherPast() } : null; }));
+api.get('/fieldmap/:id', send(url, (r) => fieldMap(String(r.params.id))));
 api.get('/allow/:league/:team', send(url, (r) => allow(lg(r), String(r.params.team).toUpperCase())));
 api.get('/foe/:league', send(url, (r) => A.foe(lg(r))));
 api.get('/assists/:id/:season', send(url, (r) => A.playerAssists(String(r.params.id), Number(r.params.season))));

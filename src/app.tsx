@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, Radio, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, LifeBuoy, ShieldCheck, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, CloudSun, Radio, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, LifeBuoy, ShieldCheck, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { League } from '../shared/markets.ts';
 import { Help, Notice } from './help.tsx';
@@ -11,6 +11,7 @@ import { Slip } from './slip.tsx';
 import { Strip } from './strip.tsx';
 import { Alts, Boost, Calc, Roles, Tester } from './pages/tools.tsx';
 import { Games } from './pages/games.tsx';
+import { WeatherPage } from './pages/weather.tsx';
 import { LiveHub } from './pages/live.tsx';
 import { GamePage } from './pages/game.tsx';
 import { Props } from './pages/props.tsx';
@@ -29,12 +30,14 @@ import { Compare, Explore, Power, Refs } from './pages/research.tsx';
 
 type Item = readonly [path: string, name: string, icon: typeof Activity];
 const GROUPS: readonly (readonly [string, readonly Item[]])[] = [
-  ['Today', [['', 'Games', CalendarDays], ['live', 'Live', Radio], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
+  ['Today', [['', 'Games', CalendarDays], ['live', 'Live', Radio], ['weather', 'Weather', CloudSun], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
   ['Research', [['leaders', 'Players', Users], ['compare', 'Compare', Scale], ['explore', 'Explorer', ScatterChart], ['teams', 'Teams', BarChart3], ['power', 'Power ratings', TrendingUp], ['defense', 'Defense', Shield], ['refs', 'Officials', UserCheck], ['injuries', 'Injuries', HeartPulse]]],
   ['Tools', [['tester', 'Strategy tester', FlaskConical], ['alts', 'Alternate lines', Layers], ['roles', 'Role changes', ChartSpline], ['boost', 'Injury boost', Bandage], ['calc', 'Calculators', Calculator], ['model', 'What works', Activity]]],
   ['My bets', [['bets', 'My bets', ListChecks]]],
 ];
 const NAV = GROUPS.flatMap((g) => [...g[1]]);
+/** Weather only matters to the league that plays outside. */
+const shown = (k: string, l: League) => k !== 'weather' || l === 'NFL';
 /** What Back says it goes to. */
 function pageName(to: string) {
   const s = to.split('?')[0].split('/').filter(Boolean); if (!s.length) return 'Home';
@@ -65,10 +68,10 @@ export function App() {
   const flip = () => settings.set((s) => ({ ...s, theme: dark ? 'light' : 'dark' }));
   return <>
     <Snow /><header className="top"><Lights /><button className="ic back" disabled={!from} title={from ? `Back to ${fromName}` : 'Nothing to go back to yet'} aria-label={from ? `Back to ${fromName}` : 'Back'} onClick={() => back()}><ArrowLeft size={20} />{from && <span className="hide-m">{fromName}</span>}</button><A to="/" className="brand" aria-label="CourtLine PRO home"><Mark /><span className="hide-m">CourtLine</span><i className="pro">PRO</i></A>
-      <div className="lg" role="group" aria-label="League">{(['NBA', 'NFL'] as League[]).map((x) => <button key={x} aria-pressed={x === l} onClick={() => { settings.set((s) => ({ ...s, league: x })); const k = NAV.some((n) => n[0] === here) ? here : ''; go(page === 'home' ? '/' : k === 'bets' ? '/bets' : lgPath(x, k)); }}>{x}</button>)}</div>
+      <div className="lg" role="group" aria-label="League">{(['NBA', 'NFL'] as League[]).map((x) => <button key={x} aria-pressed={x === l} onClick={() => { settings.set((s) => ({ ...s, league: x })); const k = NAV.some((n) => n[0] === here) && shown(here, x) ? here : ''; go(page === 'home' ? '/' : k === 'bets' ? '/bets' : lgPath(x, k)); }}>{x}</button>)}</div>
       <nav className="main hide-m" aria-label="Main"><A to="/" aria-current={page === 'home' ? 'true' : undefined}>Home</A>{GROUPS.map((g) => <A key={g[0]} to={to(g[1][0][0])} aria-current={group === g ? 'true' : undefined}>{g[0]}</A>)}</nav>
       <div className="e"><button className="find" onClick={() => setFind(true)} title="Search players and teams" aria-label="Search players and teams"><Search size={17} /><span>Search</span><kbd>/</kbd></button><button className="ic hide-m hide-n" title={dark ? 'Light theme' : 'Dark theme'} aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={flip}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{!PREVIEW && <button className="ic hide-m" title="Help and feedback" aria-label={`Help and feedback${S2.replies ? `, ${S2.replies} new` : ''}`} onClick={() => help.set({ open: true })}><LifeBuoy size={18} /><Dot n={S2.replies} /></button>}{me.user?.admin && <A to="/admin" className="ic hide-m" title="Admin" aria-label={`Admin${S2.inbox ? `, ${S2.inbox} new messages` : ''}`}><ShieldCheck size={19} /><Dot n={S2.inbox} /></A>}{!PREVIEW && me.user ? <A to="/settings" className="ic hide-m" title="Account and settings" aria-label="Account and settings"><CircleUser size={19} /></A> : <A to="/settings" className="ic hide-m" title="Settings" aria-label="Settings"><Settings2 size={18} /></A>}<SignIn /><button className="slipb" onClick={() => ui.set({ open: !U.open })}>Slip{S.length > 0 && ` · ${S.length}`}</button><button className="ic hide-d" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={20} /></button></div></header>
-    {group && group[1].length > 1 && <nav className="sub hide-m" aria-label={group[0]}>{group[1].map(([k, n, I]) => <A key={k} to={to(k)} aria-current={here === k ? 'page' : undefined}><I size={16} strokeWidth={2} />{n}</A>)}</nav>}
+    {group && group[1].length > 1 && <nav className="sub hide-m" aria-label={group[0]}>{group[1].filter((x) => shown(x[0], l)).map(([k, n, I]) => <A key={k} to={to(k)} aria-current={here === k ? 'page' : undefined}><I size={16} strokeWidth={2} />{n}</A>)}</nav>}
     {ready && <Strip l={l} at={page === 'game' ? `${seg[1]?.toUpperCase()}:${seg[2]}` : ''} />}
     {ready && <Notice />}
     {ready && !['home', 'signup', 'login', 'admin'].includes(page) && <FreeLeft />}
@@ -80,7 +83,7 @@ export function App() {
     {ready && U.open && <Slip />}
     <Gate />{ready && !PREVIEW && <Help />}
     {ready && find && <Find close={() => setFind(false)} l={l} />}
-    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div><nav className="sheetnav" aria-label="All pages">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={18} />{n}</A>)}</Fragment>)}<span className="gp">Site</span>{!PREVIEW && !me.user && <><A to="/signup"><CircleUser size={18} />Sign up</A><A to="/login"><CircleUser size={18} />Log in</A></>}{!PREVIEW && <button onClick={() => { setMenu(false); help.set({ open: true }); }}><LifeBuoy size={18} />Help and feedback{S2.replies > 0 && <span className="cnt">{S2.replies}</span>}</button>}{!PREVIEW && me.user?.admin && <A to="/admin"><ShieldCheck size={18} />Admin{S2.inbox > 0 && <span className="cnt">{S2.inbox}</span>}</A>}<A to="/settings"><Settings2 size={18} />Settings</A><A to="/status"><Activity size={18} />Data status</A></nav><button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={flip}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
+    {menu && <><div className="scrim" onClick={() => setMenu(false)} /><div className="dr" style={{ width: 280, overflowY: 'auto' }}><div className="row sp pad"><h2>{l}</h2><button className="ic" aria-label="Close" onClick={() => setMenu(false)}><X size={20} /></button></div><nav className="sheetnav" aria-label="All pages">{GROUPS.map(([g, a]) => <Fragment key={g}><span className="gp">{g}</span>{a.filter((x) => shown(x[0], l)).map(([k, n, I]) => <A key={k} to={k === 'bets' ? '/bets' : lgPath(l, k)} aria-current={here === k ? 'page' : undefined}><I size={18} />{n}</A>)}</Fragment>)}<span className="gp">Site</span>{!PREVIEW && !me.user && <><A to="/signup"><CircleUser size={18} />Sign up</A><A to="/login"><CircleUser size={18} />Log in</A></>}{!PREVIEW && <button onClick={() => { setMenu(false); help.set({ open: true }); }}><LifeBuoy size={18} />Help and feedback{S2.replies > 0 && <span className="cnt">{S2.replies}</span>}</button>}{!PREVIEW && me.user?.admin && <A to="/admin"><ShieldCheck size={18} />Admin{S2.inbox > 0 && <span className="cnt">{S2.inbox}</span>}</A>}<A to="/settings"><Settings2 size={18} />Settings</A><A to="/status"><Activity size={18} />Data status</A></nav><button className="pad b" style={{ padding: '12px 18px', borderTop: '1px solid var(--ln2)' }} onClick={flip}>{dark ? 'Light' : 'Dark'} theme</button></div></>}
     <TipLayer /><Hints />
   </>;
 }
@@ -130,6 +133,7 @@ function Page({ page, seg, l }: { page: string; seg: string[]; l: League }) {
     case 'team': return <TeamPage key={seg[2]} l={l} t={(seg[2] ?? '').toUpperCase()} />;
     case 'defense': return <Defense key={l} l={l} />;
     case 'live': return <LiveHub key={l} l={l} />;
+    case 'weather': return l === 'NFL' ? <WeatherPage /> : <Games l={l} />;
     case 'sheet': return <Sheet key={l} l={l} />;
     case 'combos': return <Combos key={l} l={l} />;
     case 'first': return <First key={l} l={l} />;
