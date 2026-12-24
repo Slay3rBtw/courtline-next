@@ -4,7 +4,7 @@ import { getJson, pool } from './http.ts';
 import { parseFlow } from './flow.ts';
 import { parseOdds, parseSummary, type PgRow } from './nba.ts';
 import { buildNfl, csv, nflFile, parsePbp, parseSchedule, type NflFlow } from './nfl.ts';
-import { bovadaEvents, bovadaProps, espnProps, findEvent, kambiEvents, kambiProps, type BookResult } from './props.ts';
+import { bovadaEvents, bovadaProps, espnProps, findEvent, kambiEvents, kambiProps, parsePolymarketProps, polymarketEvents, type BookResult } from './props.ts';
 import type { GameLadders } from '../shared/gameline.ts';
 import { abbr, normName } from './teams.ts';
 
@@ -190,7 +190,7 @@ export async function ingestProps(id: string) {
 }
 
 /** Current prices for upcoming games, from every book that has them. */
-export async function syncLines(l: League, hours = l === 'NBA' ? 40 : 168) {
+export async function syncLines(l: League, hours = l === 'NBA' ? 72 : 168) {
   const games = db.prepare("SELECT id,home,away,start FROM games WHERE league=? AND state='pre' AND start BETWEEN ? AND ? ORDER BY start").all(l, now(), now() + hours * 3600e3) as any[];
   if (!games.length) return 0;
   const nick = new Map((db.prepare('SELECT abbr,j FROM teams WHERE league=?').all(l) as any[]).map((t) => [t.abbr, JSON.parse(t.j).nick as string]));
@@ -199,7 +199,7 @@ export async function syncLines(l: League, hours = l === 'NBA' ? 40 : 168) {
     const m = names.get(p.team) ?? names.set(p.team, new Map()).get(p.team)!, k = normName(p.name);
     m.set(k, m.has(k) ? null : p.id); // Two players with one name on one team: refuse to guess.
   }
-  const [kv, bv] = await Promise.all([kambiEvents(l).catch(() => []), bovadaEvents(l).catch(() => [])]);
+  const [kv, bv, pv] = await Promise.all([kambiEvents(l).catch(() => []), bovadaEvents(l).catch(() => []), polymarketEvents(l).catch(() => [])]);
   let changed = 0; const miss = new Set<string>();
   await pool(games, 4, async (g) => {
     const resolve = (n: string) => {
@@ -210,10 +210,11 @@ export async function syncLines(l: League, hours = l === 'NBA' ? 40 : 168) {
       return near.length === 1 ? near[0][1] : null;
     };
     const h = nick.get(g.home)!, a = nick.get(g.away)!;
-    const k = findEvent(kv.filter((e) => !e.live), h, a, g.start), b = findEvent(bv, h, a, g.start);
+    const k = findEvent(kv.filter((e) => !e.live), h, a, g.start), b = findEvent(bv, h, a, g.start), pm = findEvent(pv, h, a, g.start);
     const jobs: Promise<void>[] = [espnProps(l, g.id.slice(4)).then((r) => { if (r) changed += putBook(g.id, r.book, r.r, { hist: true, alts: true }); })];
     if (k) jobs.push(kambiProps(l, k.id, resolve, h, a).then((r) => { r.unmatched.forEach((x) => miss.add(x)); changed += putBook(g.id, 'Unibet', r, { hist: true, alts: true }) + putGame(g.id, 'Unibet', r.game); }));
     if (b) jobs.push(bovadaProps(l, b.link, resolve, h, a).then((r) => { r.unmatched.forEach((x) => miss.add(x)); changed += putBook(g.id, 'Bovada', r, { hist: true, alts: true }) + putGame(g.id, 'Bovada', r.game); }));
+    if (pm) jobs.push(Promise.resolve().then(() => { const r = parsePolymarketProps(l, pm.markets, resolve, h, a); r.unmatched.forEach((x) => miss.add(x)); changed += putBook(g.id, 'Polymarket', r, { hist: true, alts: true }) + putGame(g.id, 'Polymarket', r.game); }));
     for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected') console.warn('[lines]', r.reason?.message);
   });
   kvSet(`unmatched:${l}`, [...miss].filter((x) => !/ - \d[QH]$|Defense\s*$/.test(x)));

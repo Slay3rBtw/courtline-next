@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 const { zoneOf, shotType, parseOdds, parseSummary } = await import('../server/nba.ts');
 const { csv, easternToUtc, buildNfl } = await import('../server/nfl.ts');
-const { marketFromLabel, findEvent } = await import('../server/props.ts');
+const { marketFromLabel, findEvent, polyPrices, polyPropPrices, polymarketGame, parsePolymarketProps } = await import('../server/props.ts');
 const { abbr, normName } = await import('../server/teams.ts');
 const { countProb, normalProb } = await import('../server/model.ts');
 const { parseNflBox } = await import('../server/live.ts');
@@ -35,4 +35,53 @@ test('assists keep the spot the teammate scored from, and nothing is counted twi
   const r = parseSummary(d), me = r.rows.find((x) => x.player === 'NBA:10')!;
   assert.deepEqual(me.s.az, [1, 0, 0, 1, 0, 0]); assert.deepEqual(r.assists, [{ player: 'NBA:10', d: [[25, 1, 2, 1, 8, 11], [2, 3, 3, 1, 8, 11]] }]);
   assert.deepEqual(r.rows.find((x) => x.player === 'NBA:11')!.s.az, [0, 0, 0, 0, 0, 0], 'read, none found');
+});
+
+test('polymarket converts tight bid/ask to executable American odds and drops wide or closed books', () => {
+  assert.deepEqual(polyPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.49, bestAsk: 0.50 }), [100, -104]);
+  assert.equal(polyPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.03, bestAsk: 0.97 }), null);
+  assert.equal(polyPrices({ active: true, closed: true, acceptingOrders: true, bestBid: 0.49, bestAsk: 0.50 }), null);
+  assert.equal(polyPrices({ active: true, closed: false, acceptingOrders: false, bestBid: 0.49, bestAsk: 0.50 }), null);
+  assert.equal(polyPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.01, bestAsk: 0.015 }), null);
+});
+
+test('polymarket parses full-game spreads (with away/home sign flip), totals, team totals, and props', () => {
+  const mk = (x: Record<string, unknown>) => ({ active: true, closed: false, acceptingOrders: true, bestBid: 0.49, bestAsk: 0.50, ...x });
+  const markets = [
+    mk({ sportsMarketType: 'spreads', question: 'Spread: Spurs (-1.5)', line: -1.5, outcomes: '["Spurs", "Knicks"]', bestBid: 0.59, bestAsk: 0.60 }),
+    mk({ sportsMarketType: 'spreads', question: 'Spread: Knicks (-4.5)', line: -4.5, outcomes: '["Knicks", "Spurs"]', bestBid: 0.24, bestAsk: 0.26 }),
+    mk({ sportsMarketType: 'first_half_spreads', question: 'Spread: Spurs (-0.5)', line: -0.5, outcomes: '["Spurs", "Knicks"]' }),
+    mk({ sportsMarketType: 'totals', question: 'Spurs vs. Knicks: O/U 214.5', line: 214.5, outcomes: '["Over", "Under"]' }),
+    mk({ sportsMarketType: 'team_totals', question: 'Knicks Team Total: O/U 108.5', line: 108.5, outcomes: '["Over", "Under"]' }),
+    mk({ sportsMarketType: 'points', question: 'Jalen Brunson: Points O/U 25.5', line: 25.5, outcomes: '["Yes", "No"]', bestBid: 0.44, bestAsk: 0.52 }),
+    mk({ sportsMarketType: 'threes', question: 'Jalen Brunson: 3-Pointers Made O/U 2.5', line: 2.5, outcomes: '["Yes", "No"]', bestBid: 0.03, bestAsk: 0.72 }),
+    mk({ sportsMarketType: 'anytime_touchdowns', question: 'C.J. Stroud: Anytime Touchdown', outcomes: '["Yes", "No"]', bestBid: 0.16, bestAsk: 0.19 }),
+  ];
+  const gl = polymarketGame(markets, 'Knicks', 'Spurs');
+  assert.deepEqual(gl.margin, [[-1.5, 144, -150], [4.5, 285, -317]]);
+  assert.deepEqual(gl.total, [[214.5, 100, -104]]);
+  assert.deepEqual(gl.home, [[108.5, 100, -104]]);
+  assert.equal(gl.away, undefined);
+
+  assert.deepEqual(polyPropPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.03, bestAsk: 0.55 }), [-122, null]);
+  assert.deepEqual(polyPropPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.03, bestAsk: 0.17 }), [488, null]);
+  assert.deepEqual(polyPropPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.18, bestAsk: 0.22 }), [355, -456]);
+  assert.equal(polyPropPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.03, bestAsk: 0.97 }), null);
+  assert.equal(polyPropPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.01, bestAsk: 0.90 }), null);
+  assert.equal(polyPropPrices({ active: true, closed: false, acceptingOrders: true, bestBid: 0.001, bestAsk: 0.002 }), null);
+  const nba = parsePolymarketProps('NBA', [
+    ...markets,
+    mk({ sportsMarketType: 'points', question: 'Dylan Harper: Points O/U 17.5', line: 17.5, outcomes: '["Yes", "No"]', bestBid: 0.03, bestAsk: 0.55 }),
+    mk({ sportsMarketType: 'points', question: 'Dylan Harper: Points O/U 24.5', line: 24.5, outcomes: '["Yes", "No"]', bestBid: 0.03, bestAsk: 0.23 }),
+  ], (n) => (n === 'Jalen Brunson' ? 'NBA:3934672' : n === 'Dylan Harper' ? 'NBA:999' : null), 'Knicks', 'Spurs');
+  assert.equal(nba.quotes.find((q) => q.player === 'NBA:3934672')?.market, 'pts');
+  assert.deepEqual(nba.quotes.find((q) => q.player === 'NBA:999'), { player: 'NBA:999', market: 'pts', line: 17.5, o: -122, u: null });
+  assert.deepEqual(nba.alts.get('NBA:999')?.pts, [[17.5, -122, null], [24.5, 335, null]]);
+  assert.equal(nba.quotes[0].line, 25.5);
+  assert.equal(nba.quotes[0].o, -108);
+  assert.equal(nba.quotes[0].u, -127);
+
+  const nfl = parsePolymarketProps('NFL', markets, (n) => (n === 'C.J. Stroud' ? 'NFL:4432577' : null), 'Eagles', 'Texans');
+  assert.equal(nfl.quotes.length, 1);
+  assert.deepEqual(nfl.quotes[0], { player: 'NFL:4432577', market: 'atd', line: 0.5, o: 426, u: null });
 });

@@ -5,7 +5,7 @@ import { busy, cookies, dayOf, device, dropUser, hashPw, https, linkOf, miss, sa
 import { db, newId, tx } from './db.ts';
 import { health } from './http.ts';
 import { jobs, runNow } from './jobs.ts';
-import { doneUrl, keysOf, PROVIDERS, ready, setKeys, type Keys } from './oauth.ts';
+import { doneUrl, fromEnv, PROVIDERS, ready, savedKeys, setKeys, type Keys } from './oauth.ts';
 import { bump, players } from './store.ts';
 
 db.exec(`
@@ -120,7 +120,7 @@ admin.post('/inbox/:id', json(), (r, w) => {
   if (msg) db.prepare('INSERT INTO helpmsg(id,help,admin,msg,ts) VALUES(?,?,1,?,?)').run(newId(), id, msg, Date.now());
   db.prepare('UPDATE help SET status=?,updated=?,unread=CASE WHEN ? THEN 1 ELSE unread END WHERE id=?').run(st ?? (msg && x.status === 'new' ? 'progress' : x.status), Date.now(), msg ? 1 : 0, id); w.json({ ok: true });
 });
-admin.get('/controls', (r, w) => { w.json({ site, https: https(r), via: Object.entries(PROVIDERS).map(([p, x]) => { const k = keysOf(p); return { p, name: x.name, need: x.need, on: ready(p), url: doneUrl(r, p), id: k?.id ?? '', team: k?.team ?? '', kid: k?.kid ?? '', secret: !!(k?.secret || k?.key) }; }), jobs: Object.keys(jobs), log: db.prepare('SELECT ts,who,what FROM adminlog ORDER BY id DESC LIMIT 60').all() }); });
+admin.get('/controls', (r, w) => { w.json({ site, https: https(r), via: Object.entries(PROVIDERS).map(([p, x]) => { const k = savedKeys(p), saved = !!k && x.need.every((f) => k[f]); return { p, name: x.name, need: x.need, on: ready(p), saved, env: fromEnv(p), url: doneUrl(r, p), id: k?.id ?? '', team: k?.team ?? '', kid: k?.kid ?? '', secret: !!(k?.secret || k?.key) }; }), jobs: Object.keys(jobs), log: db.prepare('SELECT ts,who,what FROM adminlog ORDER BY id DESC LIMIT 60').all() }); });
 admin.put('/site', json(), (r, w) => {
   const b = r.body ?? {};
   if (b.free != null) { const n = Number(b.free); if (!Number.isInteger(n) || n < 0 || n > 1000) return no(w, 400, 'Free views must be a whole number from 0 to 1000'); if (n !== site.free) { setSite({ free: n }); log(r, `Set free views to ${n}`); } }
@@ -130,7 +130,7 @@ admin.put('/site', json(), (r, w) => {
 });
 admin.post('/visitors/reset', (r, w) => { db.exec('DELETE FROM visitors'); log(r, 'Gave every visitor their free views back'); w.json({ ok: true }); });
 admin.put('/keys/:p', json(), (r, w) => {
-  const p = String(r.params.p); if (!Object.hasOwn(PROVIDERS, p)) return no(w, 404, 'Not found'); const P = PROVIDERS[p], old = keysOf(p), k: Keys = { id: '' };
+  const p = String(r.params.p); if (!Object.hasOwn(PROVIDERS, p)) return no(w, 404, 'Not found'); const P = PROVIDERS[p], old = savedKeys(p), k: Keys = { id: '' };
   if (r.body?.off === true) { setKeys(p, null); log(r, `Turned off ${P.name} sign-in`); bump('live'); return void w.json({ ok: true }); }
   for (const f of P.need) { const v = String(r.body?.[f] ?? '').trim().slice(0, 4000) || (f === 'secret' || f === 'key' ? old?.[f] : ''); if (!v) return no(w, 400, 'Fill in every box', f); k[f] = v; }
   try { setKeys(p, k); } catch { return no(w, 400, 'That does not look like the .p8 key file from Apple', 'key'); }

@@ -4,6 +4,7 @@ import type { League } from '../shared/markets.ts';
 import type { Leg } from '../shared/grade.ts';
 import { lean } from '../shared/allow.ts';
 import { backText, injTag, type Injury } from '../shared/inj.ts';
+import { normBook } from '../shared/gameline.ts';
 import { Wall } from './account.tsx';
 import { dayName, face, field, go, legKey, LOCK, logo, odds, PREVIEW, slip, team, time, toggleLeg, ui, useApi } from './lib.ts';
 
@@ -59,15 +60,34 @@ export const Switch = ({ on, set, children, title }: { on: boolean; set: (v: boo
 /** Keeps the selected item of a scrolling row in view. */
 export function useReveal(k: string) { const r = useRef<HTMLDivElement>(null); useEffect(() => { const e = r.current, x = e?.querySelector<HTMLElement>('[aria-pressed=true]'); if (e && x) e.scrollLeft = x.offsetLeft - e.offsetLeft - (e.clientWidth - x.offsetWidth) / 2; }, [k]); return r; }
 export const Chip = ({ on, children, ...p }: { on: boolean; children: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button className="chip" aria-pressed={on} {...p}>{children}</button>;
-export const BK: Record<string, string> = { DraftKings: 'DK', Unibet: 'UNI', Bovada: 'BOV', 'Consensus (nflverse)': 'AVG' };
-const BC: Record<string, [string, string]> = { DraftKings: ['#61b510', '#0b1403'], Unibet: ['#147b45', '#fff'], Bovada: ['#cc0000', '#fff'] };
-export const Book = ({ b }: { b: string }) => <span className="bk" title={b} style={BC[b] ? ({ '--bc': BC[b][0], '--bi': BC[b][1] } as React.CSSProperties) : undefined}>{BK[b] ?? b}</span>;
+export const BK: Record<string, string> = { DraftKings: 'DK', Unibet: 'UNI', Bovada: 'BOV', Polymarket: 'PM', 'Consensus (nflverse)': 'AVG' };
+const BC: Record<string, [string, string]> = { DraftKings: ['#0f1c06', '#61b510'], Unibet: ['#147b45', '#fff'], Bovada: ['#c8102e', '#fff'], Polymarket: ['#2e5cff', '#fff'] };
+function BookMark({ b, s = 16 }: { b: string; s?: number }) {
+  const nb = normBook(b);
+  if (nb === 'DraftKings') return <svg width={s} height={s} viewBox="0 0 20 20" aria-hidden style={{ display: 'block', flex: 'none' }}><rect width="20" height="20" rx="5" fill="#0d1a04" /><path d="M4 13.5 5.4 7l3.1 2.7L10 6l1.5 3.7L14.6 7 16 13.5H4Z" fill="#61b510" /><rect x="4" y="14.5" width="12" height="1.8" rx=".9" fill="#9de026" /></svg>;
+  if (nb === 'Unibet') return <svg width={s} height={s} viewBox="0 0 20 20" aria-hidden style={{ display: 'block', flex: 'none' }}><rect width="20" height="20" rx="5" fill="#147b45" /><circle cx="7.2" cy="7.2" r="2.2" fill="#fff" /><circle cx="12.8" cy="7.2" r="2.2" fill="#7cf04e" /><circle cx="7.2" cy="12.8" r="2.2" fill="#7cf04e" /><circle cx="12.8" cy="12.8" r="2.2" fill="#fff" /></svg>;
+  if (nb === 'Bovada') return <svg width={s} height={s} viewBox="0 0 20 20" aria-hidden style={{ display: 'block', flex: 'none' }}><rect width="20" height="20" rx="5" fill="#c8102e" /><path d="M10 3.2 16.8 10 10 16.8 3.2 10 10 3.2Z" fill="#fff" fillOpacity=".2" /><path d="M6.8 5.5h4.2a2.5 2.5 0 0 1 1.7 4.3A2.7 2.7 0 0 1 11.4 14.5H6.8V5.5Zm2.1 1.8v1.9h1.8a1 1 0 0 0 0-1.9H8.9Zm0 3.5v2h2.2a1 1 0 0 0 0-2H8.9Z" fill="#fff" /></svg>;
+  if (nb === 'Polymarket') return <svg width={s} height={s} viewBox="0 0 20 20" aria-hidden style={{ display: 'block', flex: 'none' }}><rect width="20" height="20" rx="5" fill="#2e5cff" /><path d="M5.5 6.2 10 8.8l4.5-2.6v2.6L10 11.4 5.5 8.8V6.2Z" fill="#fff" /><path d="M5.5 11.2 10 13.8l4.5-2.6v2.6L10 16.4 5.5 13.8v-2.6Z" fill="#a8c2ff" /></svg>;
+  return <span className="bk-init" style={{ width: s, height: s, fontSize: Math.max(8, Math.round(s * 0.45)) }}>{(BK[nb] ?? nb).slice(0, 2)}</span>;
+}
+export const Book = ({ b, name, iconOnly, s = 16 }: { b: string; name?: boolean; iconOnly?: boolean; s?: number }) => {
+  const nb = normBook(b);
+  return <span className={`bk${name ? ' bkn' : iconOnly ? ' bki' : ''}`} title={nb} style={BC[nb] ? ({ '--bc': BC[nb][0], '--bi': BC[nb][1] } as React.CSSProperties) : undefined}>
+    <BookMark b={nb} s={s} />
+    {name ? <span>{nb}</span> : !iconOnly ? <span>{BK[nb] ?? nb}</span> : null}
+  </span>;
+};
+export const BookStack = ({ books, onClick, active }: { books: string[]; onClick?: (e: React.MouseEvent) => void; active?: boolean }) => {
+  const uniq = [...new Set(books.map(normBook))];
+  const inner = <><span className="bkst-i">{uniq.map((b) => <BookMark key={b} b={b} s={15} />)}</span><span className="bkst-n">{uniq.length} {uniq.length === 1 ? 'book' : 'books'}</span></>;
+  return onClick ? <button type="button" className="bkst" aria-expanded={active} title={`Compare all ${uniq.length} books: ${uniq.join(', ')}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick(e); }}>{inner}</button> : <span className="bkst" title={uniq.join(', ')}>{inner}</span>;
+};
 
 /** A price you can tap to add to your slip. */
 export function Price({ leg, show = 'price' }: { leg: Leg; show?: 'price' | 'line' }) {
   const on = slip.use().some((x) => legKey(x) === legKey(leg));
-  return <button className="pr" aria-pressed={on} aria-label={`${on ? 'Remove' : 'Add'} ${leg.label} ${leg.sub}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleLeg(leg); if (!on && innerWidth > 1500) ui.set({ open: true }); }}>
-    {show === 'line' && leg.line != null && <span className="dim">{leg.side === 'over' ? 'O' : leg.side === 'under' ? 'U' : ''} {leg.line}</span>}<span>{odds(leg.odds)}</span>{leg.book && <span className="dim">{BK[leg.book] ?? leg.book}</span>}
+  return <button className="pr" aria-pressed={on} aria-label={`${on ? 'Remove' : 'Add'} ${leg.label} ${leg.sub}${leg.book ? ` at ${leg.book}` : ''}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleLeg(leg); if (!on && innerWidth > 1500) ui.set({ open: true }); }}>
+    {show === 'line' && leg.line != null && <span className="dim">{leg.side === 'over' ? 'O' : leg.side === 'under' ? 'U' : ''} {leg.line}</span>}<span>{odds(leg.odds)}</span>{leg.book && <Book b={leg.book} iconOnly s={14} />}
   </button>;
 }
 /** Diverging tint: the hit colour above zero, the miss colour below it, neutral at zero. x runs from -1 to 1. */

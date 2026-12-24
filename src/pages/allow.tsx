@@ -10,8 +10,8 @@ const NBA: Record<string, string> = { fgm: 'FG made', fga: 'FG attempted', fgp: 
 const label = (l: League, k: string) => { const { period, base } = splitKey(k); return PER[period] ?? (l === 'NBA' ? NBA[base] : undefined) ?? RATE[base]?.n ?? (base === 'atd' ? 'Touchdowns' : marketName(l, base)); };
 interface Row { g: string; t: number; h: number; p: string; n: string; tm: string; pos: string; st: number; min: number | null; s: Record<string, number>; c: Record<string, number> }
 
-export function KeyDefense({ l, opp, pos, base, side, home, w = 'w12' }: { w?: string; l: League; opp: string | null; pos: string; base: string; side: 'over' | 'under'; home: boolean | null }) {
-  const mk = base === 'dd' || base === 'td' ? 'pra' : base, rows = allowRows(l, mk), { d, err, retry } = useApi(opp && rows.length ? `allow/${l}/${opp}` : null), P = ALLOW_POS[l], [tab, setTab] = useState(P.includes(pos) ? pos : 'ALL'), [win, setWin] = useState('all'), [who, setWho] = useState<'s' | 'e'>('s');
+export function KeyDefense({ l, opp, pos: _pos, base, side, home, w = 'w12' }: { w?: string; l: League; opp: string | null; pos: string; base: string; side: 'over' | 'under'; home: boolean | null }) {
+  const mk = base === 'dd' || base === 'td' ? 'pra' : base, rows = allowRows(l, mk), { d, err, retry } = useApi(opp && rows.length ? `allow/${l}/${opp}` : null), P = ALLOW_POS[l], [tab, setTab] = useState('ALL'), [win, setWin] = useState('all'), [who, setWho] = useState<'s' | 'e'>('s');
   if (!opp || !rows.length) return null;
   const O = team(l, opp), t = `Key ${opp} ${marketName(l, mk).replace(/^[A-Z](?=[a-z]+( |$)(?!\+))/, (x) => x.toLowerCase())} defense`;
   if (err && !d) return <Card t={t} w={w}><Fail e={err} retry={retry} /></Card>;
