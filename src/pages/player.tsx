@@ -5,6 +5,7 @@ import { market, marketName, marketsFor, PERIODS, splitKey, statValue, supportsP
 import { backText, injTag } from '../../shared/inj.ts';
 import { implied as impliedProb, toDecimal } from '../../shared/odds.ts';
 import { fairOdds, fairOver, nearest, realPrices, type Ladder, type Main } from '../../shared/quote.ts';
+import { playerInsights } from '../../shared/insights.ts';
 import type { Leg } from '../../shared/grade.ts';
 import { ago, day, field, go, legKey, longName, logo, mean, median, num, odds, pct, putLeg, seasonName, settings, sgn, slip, spct, spread, team, toggleLeg, ui, useApi, useMedia, useQuery, when } from '../lib.ts';
 import { A, Book, Card, Cut, Empty, Face, Fail, Ghost, gLink, Grade, Hit, Inj, KV, Load, Logo, pLink, Price, Ring, Rk, Seg, Switch, tint, tLink, useReveal, RankChip } from '../ui.tsx';
@@ -280,27 +281,14 @@ function Prices({ d, prop, mk, l, P, line, setLine, books, ladders, onJump }: an
   </Card>;
 }
 function Outcome({ v, line, prop, best, fair, so, model, d, l, f, mk, base }: any) {
-  const F = facts({ d, l, f, mk, base, line, prop }), s = [...v].sort((a: number, b: number) => a - b), qt = (p: number) => s[Math.min(s.length - 1, Math.floor(p * s.length))], side = so ? 'under' : 'over', P = (x: number | null | undefined) => (x == null ? null : so ? 1 - x : x), h = hit(v, line), M: [string, number | null, string, string][] = [['Past results', h[2] ? h[so] / h[2] : null, 'var(--ac)', `${h[so]} of ${h[2]} games on the chart`], ['Market', P(line === prop?.line ? prop?.mkt ?? fair : fair), 'var(--ink2)', line === prop?.line ? 'The price with the book margin removed' : 'Estimated for this line from the books\' prices around it, margin removed'], ['Our model', line === prop?.line ? P(model) : null, 'var(--mid)', 'Closing lines have been more accurate than our model'], ['Price needs', best && best.l === line ? impliedProb(best.a) : null, 'var(--ink3)', 'Break-even at the best price']];
-  return <Card t="What the numbers say" className="why"><div className="whyg">
-    <div className="pad noflip">{F.length ? F.map(([x, t], i) => <div className="fact" key={i}><i className="dot" title={x > 0 ? 'Leans over' : x < 0 ? 'Leans under' : 'Neutral'} style={{ background: x > 0 ? 'var(--over)' : x < 0 ? 'var(--under)' : 'var(--push)' }} /><span>{t}</span></div>) : <p className="mut">Not enough games yet.</p>}</div>
+  const st = settings.use(), wx = useApi<any>(l === 'NFL' && d.player?.id ? `playerwx/${d.player.id}` : null);
+  const oppName = d.opp ? team(l, d.opp).nick : null;
+  const F = playerInsights({ d, l, f, mk, base, line, prop, oppName, wx: wx.d?.w ?? null, wxLog: wx.d?.log ?? null, metric: st.deg === 'c' });
+  const s = [...v].sort((a: number, b: number) => a - b), qt = (p: number) => s[Math.min(s.length - 1, Math.floor(p * s.length))], side = so ? 'under' : 'over', P = (x: number | null | undefined) => (x == null ? null : so ? 1 - x : x), h = hit(v, line), M: [string, number | null, string, string][] = [['Past results', h[2] ? h[so] / h[2] : null, 'var(--ac)', `${h[so]} of ${h[2]} games on the chart`], ['Market', P(line === prop?.line ? prop?.mkt ?? fair : fair), 'var(--ink2)', line === prop?.line ? 'The price with the book margin removed' : 'Estimated for this line from the books\' prices around it, margin removed'], ['Our model', line === prop?.line ? P(model) : null, 'var(--mid)', 'Closing lines have been more accurate than our model'], ['Price needs', best && best.l === line ? impliedProb(best.a) : null, 'var(--ink3)', 'Break-even at the best price']];
+  return <Card t="Insights" className="why" r={<span className="xs dim">{F.length ? `${F.length} factors` : ''}</span>}><div className="whyg">
+    <div className="pad noflip">{F.length ? F.map((x, i) => <div className="fact" key={i}><i className="dot" title={x.dir > 0 ? 'Leans over' : x.dir < 0 ? 'Leans under' : 'Neutral'} style={{ background: x.dir > 0 ? 'var(--over)' : x.dir < 0 ? 'var(--under)' : 'var(--push)' }} /><span><span className="ins-cat">{x.cat}</span>{x.text}</span></div>) : <p className="mut">Not enough games yet.</p>}</div>
     <aside><div className="noflip"><h3>Chance of the {side}</h3>{M.filter((x) => x[1] != null).map(([n, x, c, t]) => <div className="meter" key={n} title={t}><span className="mut">{n}</span><span className="bg"><i style={{ width: `${100 * x!}%`, background: c }} /></span><b className="r">{pct(x)}</b></div>)}</div>
       {v.length > 2 && <div className={so ? 'flip' : ''}><h3>Range of results</h3><Spread v={v} line={line} h={150} />{v.length > 7 && <p className="xs dim" style={{ marginTop: 8 }}>Middle half: {num(qt(0.25))} to {num(qt(0.75))}. Low {num(s[0])}, high {num(s.at(-1))}.</p>}</div>}</aside></div></Card>;
-}
-/** Plain statements built from the data on this page. Each one says which way it points. */
-function facts({ d, l, f, mk, base, line, prop }: any): [number, string][] {
-  const v10 = vals(f, l, mk).slice(-10), F: [number, string][] = [], sp = d.season, V = (a: Log[]) => vals(a, l, mk), cur = f.filter((g: Log) => g.sn === sp), add = (x: number, t: string) => F.push([x, t]);
-  if (v10.length >= 5) { const h = hit(v10, line); add(h[0] - h[1], `Over ${line} in ${h[0]} of the last ${v10.length}, with a median of ${num(median(v10))}.`); }
-  const dv = prop?.d ?? (d.dvp?.season?.[base] ? [d.dvp.season[base].r, d.dvp.season[base].d] : null);
-  if (dv && dv[1] != null && d.opp) add(Math.abs(dv[1]) < 0.02 ? 0 : dv[1], `${team(l, d.opp).nick} give up ${Math.abs(dv[1] * 100).toFixed(0)}% ${dv[1] >= 0 ? 'more' : 'less'} here than ${d.dvp?.pos ?? 'these player'}s normally get.`);
-  const pj = d.projs[mk]; if (pj) { const gap = (pj.mean - line) / Math.max(1, line); add(Math.abs(gap) < 0.03 ? 0 : gap, `Our projection is ${pj.mean}${pj.min ? ` in ${pj.min} minutes` : ''}. Closing lines have been the more accurate of the two.`); }
-  if (l === 'NBA' && cur.length >= 8) { const m5 = mean(cur.slice(-5).map((g: Log) => g.s.min))!, ms = mean(cur.map((g: Log) => g.s.min))!; if (Math.abs(m5 - ms) >= 2) add(m5 - ms, `Playing ${num(m5)} minutes over the last five, against ${num(ms)} for the season.`); }
-  if (l === 'NFL' && cur.length >= 5 && cur.at(-1)?.s.snapPct != null) { const m3 = mean(cur.slice(-3).map((g: Log) => g.s.snapPct ?? 0))!, ms = mean(cur.map((g: Log) => g.s.snapPct ?? 0))!; if (Math.abs(m3 - ms) >= 6) add(m3 - ms, `On the field for ${num(m3)}% of snaps in the last three, against ${num(ms)}% for the season.`); }
-  d.mates.forEach((m: any, i: number) => { if (!m.inj || !/out|reserve|doubt/i.test(m.inj.status)) return; const w = V(f.filter((g: Log) => g.out.includes(i) && g.sn === sp)), o = V(f.filter((g: Log) => !g.out.includes(i) && !g.na.includes(i) && g.sn === sp)); if (w.length >= 3 && o.length >= 3) add(mean(w)! - mean(o)!, `${m.name} is ${/reserve/i.test(m.inj.status) ? 'on injured reserve' : m.inj.status.toLowerCase()}. Without them this season: ${num(mean(w))} in ${w.length} games. With them: ${num(mean(o))} in ${o.length}.`); });
-  if (d.opp && l === 'NBA') { const w = V(f.filter((g: Log) => g.opp === d.opp)).slice(-6); if (w.length >= 2) add(mean(w)! - line, `Averages ${num(mean(w))} in ${w.length} recent games against ${team(l, d.opp).nick}.`); }
-  if (l === 'NBA' && d.tonight?.rest === 0) { const b = V(f.filter((g: Log) => g.rest === 0)), o = V(f.filter((g: Log) => g.rest > 0)); if (b.length >= 4) add(mean(b)! - mean(o)!, `Second night of a back-to-back. Averages ${num(mean(b))} on those (${b.length} games), ${num(mean(o))} otherwise.`); }
-  if (prop) { const b = prop.books.find((x: any) => x.l0 != null && x.l !== x.l0); if (b) add(b.l - b.l0, `${b.b} opened this at ${b.l0} and moved it to ${b.l}.`); }
-  const w = d.game?.wx; if (w && w.wind >= 15 && /pass|cmp|rec|long|kpts|fgm/i.test(base)) add(-1, `Wind of ${w.wind} mph is forecast. Wind hurts passing and kicking.`);
-  return F;
 }
 const AX: Record<string, string> = { pts: 'Points', reb: 'Rebounds', ast: 'Assists', tpm: 'Threes', stl: 'Steals', blk: 'Blocks', passYds: 'Pass yds', passTd: 'Pass TDs', cmp: 'Completions', int: 'Interceptions', rushYds: 'Rush yds', rushAtt: 'Carries', rec: 'Catches', recYds: 'Rec yds', atd: 'TDs', tgts: 'Targets' };
 function Matchup({ d, l, base, gr, side }: any) {
