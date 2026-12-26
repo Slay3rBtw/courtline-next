@@ -1,8 +1,8 @@
-import { Bug, ImagePlus, Lightbulb, LifeBuoy, MessageSquare, Send, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Bug, ImagePlus, Lightbulb, LifeBuoy, MessageSquare, Send, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { version } from '../package.json';
 import { ago, help, refreshSite, send, site, usePath } from './lib.ts';
-import { Seg } from './ui.tsx';
+import { A, Seg } from './ui.tsx';
 
 export const KINDS = { bug: ['Report a bug', Bug, 'What went wrong, and what did you expect?'], idea: ['Suggest a change', Lightbulb, 'What should be added or work differently?'], help: ['Get help', LifeBuoy, 'What are you trying to do?'], other: ['Something else', MessageSquare, 'What is on your mind?'] } as const;
 export type Kind = keyof typeof KINDS;
@@ -26,7 +26,7 @@ export function Help() {
   const post = async (e: React.FormEvent) => { e.preventDefault(); if (busy) return; setBusy(true); setErr(''); const x = await send('help', { kind, msg, page: path, ver: version, shot }); setBusy(false); if (x.error) { setErr(x.error); return; } setMsg(''); setShot(null); setSent(true); load(); };
   return <><div className="scrim" onClick={close} /><div className="dr helpd" role="dialog" aria-modal="true" aria-label="Help and feedback"><div className="row sp pad"><h2>Help and feedback</h2><button className="ic" aria-label="Close" onClick={close}><X size={20} /></button></div>
     <div style={{ padding: '0 18px 14px' }}><Seg full label="Help" v={tab} on={(t) => { setTab(t); setSent(false); setErr(''); }} o={[['new', 'New message'], ['mine', `Your messages${list?.length ? ` (${list.length})` : ''}`]]} /></div>
-    <div className="helpb">{tab === 'new' ? sent ? <div className="empty"><h3>Sent. Thank you</h3><p>The reply will show here under Your messages.</p><div className="row" style={{ justifyContent: 'center', marginTop: 16 }}><button className="btn" onClick={() => setSent(false)}>Write another</button><button className="btn p" onClick={close}>Close</button></div></div>
+    <div className="helpb">{tab === 'new' && !sent && <A to="/guide" className="hw-link" onClick={close}><BookOpen size={20} /><span><b>How to use</b><small>A picture guide to every page. The answer may be there.</small></span><ArrowRight size={16} /></A>}{tab === 'new' ? sent ? <div className="empty"><h3>Sent. Thank you</h3><p>The reply will show here under Your messages.</p><div className="row" style={{ justifyContent: 'center', marginTop: 16 }}><button className="btn" onClick={() => setSent(false)}>Write another</button><button className="btn p" onClick={close}>Close</button></div></div>
       : <form className="auth" onSubmit={post} onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); add(f); } }}>
         <div className="kinds" role="group" aria-label="What is it about">{(Object.keys(KINDS) as Kind[]).map((k) => { const [n, I] = KINDS[k]; return <button type="button" key={k} aria-pressed={k === kind} onClick={() => setKind(k)}><I size={18} />{n}</button>; })}</div>
         <label className="fin">{KINDS[kind][2]}<textarea name="msg" required minLength={3} maxLength={4000} rows={7} value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
