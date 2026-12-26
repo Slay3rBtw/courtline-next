@@ -2,7 +2,7 @@ const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 
 export interface SourceHealth { ok: number; fail: number; lastOk: number | null; lastError: string | null }
 export const health: Record<string, SourceHealth> = {};
-function note(src: string, err?: string) {
+export function note(src: string, err?: string) {
   const h = (health[src] ??= { ok: 0, fail: 0, lastOk: null, lastError: null });
   if (err) { h.fail++; h.lastError = err; } else { h.ok++; h.lastOk = Date.now(); }
 }

@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Request, Response } from 'express';
+import { note } from './http.ts';
 import { ARENAS } from '../shared/arenas.ts';
 
 const DIR = resolve('data/cache'), SIZES = ['500', '1280'], mem = new Map<string, Promise<Buffer | null>>(), rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -15,11 +16,11 @@ const kind = (b: Buffer) => (b[0] === 0xff ? 'image/jpeg' : b[0] === 0x89 ? 'ima
 async function ask(url: string): Promise<Buffer | null> {
   for (let i = 0; i < 6; i++) {
     const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; stadium photos)' }, signal: AbortSignal.timeout(25e3) }).catch(() => null);
-    if (r?.ok) { const b = Buffer.from(await r.arrayBuffer()); await rest(120); return isPic(b) ? b : null; }
-    if (r && r.status !== 429 && r.status < 500) return null;
+    if (r?.ok) { const b = Buffer.from(await r.arrayBuffer()); note('Wikimedia'); await rest(120); return isPic(b) ? b : null; }
+    if (r && r.status !== 429 && r.status < 500) { note('Wikimedia', `HTTP ${r.status}`); return null; }
     await rest(Math.min(20, Number(r?.headers.get('retry-after')) || 2 * (i + 1)) * 1000);
   }
-  return null;
+  note('Wikimedia', 'No answer after six tries'); return null;
 }
 /** One photo in one of two widths. A failed download is forgotten, so the next request tries again. */
 export function photo(venue: string, w: string): Promise<Buffer | null> {
