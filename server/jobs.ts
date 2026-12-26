@@ -2,6 +2,7 @@ import type { League } from '../shared/markets.ts';
 import { db, kvGet, kvSet, tx } from './db.ts';
 import { archive, brief, weatherWeek } from './weather.ts';
 import { backfillNba, backfillProps, ingestNbaGame, ingestProps, log, NFL_V, seasons, syncInjuries, syncLines, syncNfl, syncRosters, syncScoreboard, syncTeams } from './ingest.ts';
+import { allPhotos } from './photos.ts';
 import { live, syncLive } from './live.ts';
 import { bump, games, loadAll, loadGames, loadLines, loadPg, loadPlayers, loadTeams } from './store.ts';
 
@@ -103,6 +104,7 @@ export async function start() {
   every('NFL official stats', () => 4 * H, async () => { await syncNfl([seasons('NFL')[0]]); loadGames(); loadPg(); for (const id of live.keys()) if (id.startsWith('NFL') && games.get(id)?.stats === 2) live.delete(id); bump(); }, due('NFL official stats', 4 * H));
   every('Closing prop lines', () => 3 * H, async () => { await pendingProps(); }, due('Closing prop lines', 3 * H));
   every('Weather', () => 30 * MIN, weather, due('Weather', 30 * MIN));
+  every('Stadium photos', () => 24 * H, allPhotos, 20e3);
   every('Past weather', () => 3 * H, pastWeather, MIN);
   for (const s of pastNba) await nba(s);
   for (const l of L) for (const s of seasons(l).slice(0, 2)) await step(`${l} ${s} closing prop lines`, () => backfillProps(l, s, count));

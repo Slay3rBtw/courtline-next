@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, CloudSun, Radio, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, LifeBuoy, ShieldCheck, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowLeftRight, BarChart3, Bandage, CalendarDays, CloudSun, Radio, Calculator, ChartSpline, FlaskConical, Layers, CircleUser, House, Landmark, LifeBuoy, ShieldCheck, ClipboardList, Flame, HeartPulse, Link2, ListChecks, Menu, Moon, Scale, ScatterChart, Search, Settings2, Shield, Sun, TableProperties, Timer, TrendingUp, UserCheck, Users, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { League } from '../shared/markets.ts';
 import { Help, Notice } from './help.tsx';
@@ -12,6 +12,7 @@ import { Strip } from './strip.tsx';
 import { Alts, Boost, Calc, Roles, Tester } from './pages/tools.tsx';
 import { Games } from './pages/games.tsx';
 import { WeatherPage } from './pages/weather.tsx';
+import { StadiumPage, Stadiums } from './pages/stadiums.tsx';
 import { LiveHub } from './pages/live.tsx';
 import { GamePage } from './pages/game.tsx';
 import { Props } from './pages/props.tsx';
@@ -31,13 +32,13 @@ import { Compare, Explore, Power, Refs } from './pages/research.tsx';
 type Item = readonly [path: string, name: string, icon: typeof Activity];
 const GROUPS: readonly (readonly [string, readonly Item[]])[] = [
   ['Today', [['', 'Games', CalendarDays], ['live', 'Live', Radio], ['weather', 'Weather', CloudSun], ['props', 'Props', TableProperties], ['sheet', 'Cheat sheet', ClipboardList], ['combos', 'Combos', Link2], ['trends', 'Trends', Flame], ['first', 'First to score', Timer], ['odds', 'Odds', ArrowLeftRight]]],
-  ['Research', [['leaders', 'Players', Users], ['compare', 'Compare', Scale], ['explore', 'Explorer', ScatterChart], ['teams', 'Teams', BarChart3], ['power', 'Power ratings', TrendingUp], ['defense', 'Defense', Shield], ['refs', 'Officials', UserCheck], ['injuries', 'Injuries', HeartPulse]]],
+  ['Research', [['leaders', 'Players', Users], ['compare', 'Compare', Scale], ['explore', 'Explorer', ScatterChart], ['teams', 'Teams', BarChart3], ['power', 'Power ratings', TrendingUp], ['defense', 'Defense', Shield], ['refs', 'Officials', UserCheck], ['stadiums', 'Stadiums', Landmark], ['injuries', 'Injuries', HeartPulse]]],
   ['Tools', [['tester', 'Strategy tester', FlaskConical], ['alts', 'Alternate lines', Layers], ['roles', 'Role changes', ChartSpline], ['boost', 'Injury boost', Bandage], ['calc', 'Calculators', Calculator], ['model', 'What works', Activity]]],
   ['My bets', [['bets', 'My bets', ListChecks]]],
 ];
 const NAV = GROUPS.flatMap((g) => [...g[1]]);
-/** Weather only matters to the league that plays outside. */
-const shown = (k: string, l: League) => k !== 'weather' || l === 'NFL';
+/** Weather only matters to the league that plays outside, and the stadium pages are about NBA buildings. */
+const shown = (k: string, l: League) => (k !== 'weather' || l === 'NFL') && (k !== 'stadiums' || l === 'NBA');
 /** What Back says it goes to. */
 function pageName(to: string) {
   const s = to.split('?')[0].split('/').filter(Boolean); if (!s.length) return 'Home';
@@ -133,6 +134,7 @@ function Page({ page, seg, l }: { page: string; seg: string[]; l: League }) {
     case 'team': return <TeamPage key={seg[2]} l={l} t={(seg[2] ?? '').toUpperCase()} />;
     case 'defense': return <Defense key={l} l={l} />;
     case 'live': return <LiveHub key={l} l={l} />;
+    case 'stadiums': return l !== 'NBA' ? <Games l={l} /> : seg[2] ? <StadiumPage t={seg[2].toUpperCase()} /> : <Stadiums />;
     case 'weather': return l === 'NFL' ? <WeatherPage /> : <Games l={l} />;
     case 'sheet': return <Sheet key={l} l={l} />;
     case 'combos': return <Combos key={l} l={l} />;

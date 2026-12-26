@@ -120,6 +120,8 @@ export interface Boot { ready: boolean; teams: Team[]; players: [string, string,
 export let boot: Boot = null!; const T = new Map<string, Team>();
 export const setBoot = (b: Boot) => { boot = b; T.clear(); for (const t of b.teams) T.set(`${t.league}:${t.abbr}`, t); };
 export const team = (l: League, a: string): Team => T.get(`${l}:${a}`) ?? { league: l, abbr: a, city: a, nick: a, name: a, color: '#555b60', alt: '#cccccc', logo: '', conf: '', div: '' };
+/** A stadium photo from our own server, which keeps a copy. */
+export const stadiumPic = (venue: string, w: 500 | 1280) => (PREVIEW ? pics.get(`ARENA:${venue}`) ?? 'data:,' : `/api/photo/${encodeURIComponent(venue)}/${w}`);
 export const face = (id: string, big = false) => PREVIEW ? pics.get(id) ?? 'data:,' : `https://a.espncdn.com/combiner/i?img=/i/headshots/${id.slice(0, 3).toLowerCase()}/players/full/${id.slice(4)}.png&w=${big ? '600&h=436' : '350&h=254'}`;
 /** Teams whose usual logo is too dark to see on a dark page. ESPN keeps a light version of each. */
 const DIM = new Set(['NBA:UTA', 'NBA:PHI', 'NFL:LAR', 'NFL:NYG', 'NFL:NYJ', 'NFL:DAL']);

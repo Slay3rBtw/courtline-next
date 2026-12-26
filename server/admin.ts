@@ -35,7 +35,7 @@ const here = new Set<{ user: number | null; vis: string }>();
 export function enter(r: Request) { const x = { user: ((r as any).user as User | undefined)?.id ?? null, vis: cookies(r).cl_v ?? '' }; here.add(x); return () => { here.delete(x); }; }
 
 /* ---------- open to everyone ---------- */
-const PAGES = new Set(['home', 'games', 'live', 'weather', 'props', 'sheet', 'combos', 'trends', 'first', 'odds', 'leaders', 'compare', 'explore', 'teams', 'power', 'defense', 'refs', 'injuries', 'tester', 'alts', 'roles', 'boost', 'calc', 'model', 'bets', 'player', 'team', 'game', 'settings', 'status', 'signup', 'login', 'help', 'admin']);
+const PAGES = new Set(['home', 'games', 'live', 'weather', 'props', 'sheet', 'combos', 'trends', 'first', 'odds', 'leaders', 'compare', 'explore', 'teams', 'power', 'defense', 'refs', 'injuries', 'stadiums', 'tester', 'alts', 'roles', 'boost', 'calc', 'model', 'bets', 'player', 'team', 'game', 'settings', 'status', 'signup', 'login', 'help', 'admin']);
 const KINDS = new Set(['bug', 'idea', 'help', 'other']), STATES = new Set(['new', 'progress', 'done']);
 const json = (limit = '20kb') => express.json({ limit }), no = (w: Response, code: number, error: string, field?: string) => { w.status(code).json({ error, field }); };
 const text = (x: unknown, max: number) => String(x ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);

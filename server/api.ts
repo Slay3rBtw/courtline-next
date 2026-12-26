@@ -1,6 +1,8 @@
 import { playerWeather, weatherFor, weatherPast, weatherWeek } from './weather.ts';
 import { fieldMap } from './field.ts';
 import { allow } from './allow.ts';
+import { sendPhoto } from './photos.ts';
+import { arenaList, arenaOf, arenaView } from './arena.ts';
 import express, { type Request, type Response } from 'express';
 import { statValue, type League } from '../shared/markets.ts';
 import * as A from './analytics.ts';
@@ -22,6 +24,7 @@ import { byGame, cached, closing, games, leagueGames, lines, onChange, players, 
 
 export const api = express.Router();
 api.use((_r, _w, n) => { nudge(); n(); });
+api.get('/photo/:venue/:w', sendPhoto);
 api.use(counter); api.use(auth); api.use(oauth); api.use('/admin', admin); api.use(guard); api.use(people);
 const lg = (r: Request): League => (String(r.params.league).toUpperCase() === 'NFL' ? 'NFL' : 'NBA');
 const sn = (r: Request, l: League) => { const s = Number(r.params.season); return seasons(l).includes(s) ? s : season(l); };
@@ -87,6 +90,9 @@ api.get('/weather/week', fresh(async () => ({ list: (await weatherWeek()).map(({
 api.get('/weather/:id', fresh(async (r) => { const g = games.get(String(r.params.id)); return g ? { w: await weatherFor(g), past: weatherPast() } : null; }));
 api.get('/playerwx/:id', fresh(async (r) => { const x = await playerWeather(String(r.params.id)); return x && { ...x, g: x.g && A.gameCard(x.g) }; }));
 api.get('/fieldmap/:id', send(url, (r) => fieldMap(String(r.params.id))));
+api.get('/arena/:id', send(url, (r) => arenaView(String(r.params.id))));
+api.get('/arenas', send(url, () => arenaList()));
+api.get('/arenaof/:team', send(url, (r) => arenaOf(String(r.params.team).toUpperCase())));
 api.get('/allow/:league/:team', send(url, (r) => allow(lg(r), String(r.params.team).toUpperCase())));
 api.get('/foe/:league', send(url, (r) => A.foe(lg(r))));
 api.get('/assists/:id/:season', send(url, (r) => A.playerAssists(String(r.params.id), Number(r.params.season))));
